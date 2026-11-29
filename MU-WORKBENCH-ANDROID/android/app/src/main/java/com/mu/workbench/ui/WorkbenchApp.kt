@@ -167,7 +167,8 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
         tab == MainTab.FOCUS && focusSub == FocusSub.CLOCK -> "03" to "03 TIME"
         tab == MainTab.FOCUS -> "03" to "03 PROJECTS"
         tab == MainTab.NEWS -> "04" to "04 INFO"
-        else -> "05" to "05 COURSE"
+        tab == MainTab.COURSE -> "05" to "05 COURSE"
+        else -> "06" to "06 FOOD"
     }
 
     Box(modifier = Modifier.fillMaxSize().background(mu.paper)) {
@@ -234,6 +235,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
                         MainTab.FOCUS -> "03"
                         MainTab.NEWS -> "04"
                         MainTab.COURSE -> "05"
+                        MainTab.WEIJIAN -> "06"
                     }
                     // 每页自带不透明主题背景，彻底消除切屏叠影与连点卡屏
                     Box(modifier = Modifier.fillMaxSize().background(mu.paper)) {
@@ -244,6 +246,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
                             MainTab.FOCUS -> FocusScreen(vm)
                             MainTab.NEWS -> NewsScreen(vm)
                             MainTab.COURSE -> CourseScreen(vm)
+                            MainTab.WEIJIAN -> WeijianScreen(vm)
                         }
                     }
                 }
@@ -867,6 +870,7 @@ private fun MuBottomBar(
                     MainTab.FOCUS -> Icons.Rounded.AccessTime
                     MainTab.NEWS -> Icons.Rounded.Newspaper
                     MainTab.COURSE -> Icons.AutoMirrored.Rounded.MenuBook
+                    MainTab.WEIJIAN -> Icons.Rounded.Restaurant
                 }
                 val badgeCount = when (t) {
                     MainTab.TODAY -> pendingCount
@@ -1083,8 +1087,8 @@ private fun MuBottomBar(
                         Text(
                             text = t.label,
                             color = itemContentColor,
-                            fontSize = 10.5.sp,
-                            lineHeight = 13.sp,
+                            fontSize = 10.sp,
+                            lineHeight = 12.sp,
                             maxLines = 1,
                             softWrap = false,
                             fontWeight = if (isOn) FontWeight.Black else FontWeight.Bold

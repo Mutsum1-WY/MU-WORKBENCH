@@ -26,6 +26,7 @@ import com.mu.workbench.domain.ByrDocsClient
 import com.mu.workbench.domain.NativeClients
 import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
+import com.mu.workbench.domain.WeijianClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,8 +53,32 @@ enum class MainTab(val index: Int, val label: String) {
     CALENDAR(1, "日历"),
     FOCUS(2, "专注"),
     NEWS(3, "资讯"),
-    COURSE(4, "课程")
+    COURSE(4, "课程"),
+    WEIJIAN(5, "味鉴")
 }
+
+@androidx.compose.runtime.Immutable
+data class WeijianUiState(
+    val meta: WeijianClient.Meta? = null,
+    val items: List<WeijianClient.FoodItem> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val campus: String = "",
+    val areaType: String = "",
+    val category: String = "",
+    val sort: String = WeijianClient.SortOption.LATEST.key,
+    val query: String = "",
+    val loading: Boolean = false,
+    val loadingMore: Boolean = false,
+    val error: String? = null,
+    val detailItem: WeijianClient.FoodItem? = null,
+    val detailLoading: Boolean = false,
+    val randomItem: WeijianClient.FoodItem? = null,
+    val randomLoading: Boolean = false,
+    val likingId: Int? = null,
+    val showSubmit: Boolean = false,
+    val submitting: Boolean = false
+)
 
 enum class FocusSub(val label: String) { CLOCK("时钟"), PROJECTS("项目") }
 
@@ -189,6 +214,10 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _confirmDialog = MutableStateFlow<ConfirmDialogState?>(null)
     val confirmDialog: StateFlow<ConfirmDialogState?> = _confirmDialog.asStateFlow()
+
+    private val _weijian = MutableStateFlow(WeijianUiState())
+    val weijian: StateFlow<WeijianUiState> = _weijian.asStateFlow()
+    private var weijianSearchJob: Job? = null
 
     private val _nowTime = MutableStateFlow(LocalTime.now())
     val nowTime: StateFlow<LocalTime> = _nowTime.asStateFlow()
@@ -435,6 +464,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     fun handleBack(): Boolean {
         if (_confirmDialog.value != null) { _confirmDialog.value = null; return true }
         if (_updateState.value.showDialog) { dismissUpdateDialog(); return true }
+        if (_weijian.value.showSubmit) { closeWeijianSubmit(); return true }
+        if (_weijian.value.detailItem != null) { closeWeijianDetail(); return true }
+        if (_weijian.value.randomItem != null) { dismissWeijianRandom(); return true }
         if (_showTodoEditor.value) { _showTodoEditor.value = false; return true }
         if (_showProjectEditor.value) { _showProjectEditor.value = false; return true }
         if (_showScanOverlay.value) { _showScanOverlay.value = false; return true }
@@ -1530,11 +1562,11 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(ctx.packageName, 0)
             }
-            val verName = info.versionName?.takeIf { it.isNotBlank() } ?: "2.33"
+            val verName = info.versionName?.takeIf { it.isNotBlank() } ?: "2.34"
             val verCode = PackageInfoCompat.getLongVersionCode(info)
             verName to verCode
         } catch (_: Throwable) {
-            "2.33" to 0L
+            "2.34" to 0L
         }
     }
 
@@ -1752,5 +1784,243 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) {
             toast("无法调起系统安装器：${e.message}")
         }
+    }
+
+    /* ---------------- 柏油味鉴（https://59.110.42.2） ---------------- */
+
+    fun ensureWeijianLoaded() {
+        val cur = _weijian.value
+        if (cur.meta == null && cur.items.isEmpty() && !cur.loading) {
+            refreshWeijian()
+        }
+    }
+
+    fun refreshWeijian() {
+        viewModelScope.launch {
+            _weijian.update { it.copy(loading = true, error = null) }
+            try {
+                val snap = _weijian.value
+                val meta = withContext(Dispatchers.IO) { WeijianClient.fetchMeta() }
+                val page = withContext(Dispatchers.IO) {
+                    WeijianClient.fetchFoods(
+                        campus = snap.campus,
+                        areaType = snap.areaType,
+                        category = snap.category,
+                        query = snap.query,
+                        sort = snap.sort,
+                        page = 1,
+                        pageSize = 24
+                    )
+                }
+                _weijian.update {
+                    it.copy(
+                        meta = meta,
+                        items = page.items,
+                        total = page.total,
+                        page = page.page,
+                        loading = false,
+                        error = null
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _weijian.update {
+                    it.copy(loading = false, error = e.message ?: "连接味鉴失败")
+                }
+            }
+        }
+    }
+
+    private fun loadWeijianPage(reset: Boolean) {
+        val snap = _weijian.value
+        val nextPage = if (reset) 1 else snap.page + 1
+        weijianSearchJob?.cancel()
+        weijianSearchJob = viewModelScope.launch {
+            _weijian.update {
+                if (reset) it.copy(loading = true, error = null)
+                else it.copy(loadingMore = true, error = null)
+            }
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    WeijianClient.fetchFoods(
+                        campus = snap.campus,
+                        areaType = snap.areaType,
+                        category = snap.category,
+                        query = snap.query,
+                        sort = snap.sort,
+                        page = nextPage,
+                        pageSize = 24
+                    )
+                }
+                _weijian.update { st ->
+                    val merged = if (reset) res.items else (st.items + res.items).distinctBy { it.id }
+                    st.copy(
+                        items = merged,
+                        total = res.total,
+                        page = res.page,
+                        loading = false,
+                        loadingMore = false,
+                        error = null
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _weijian.update {
+                    it.copy(loading = false, loadingMore = false, error = e.message ?: "加载失败")
+                }
+            }
+        }
+    }
+
+    fun loadMoreWeijian() {
+        val st = _weijian.value
+        if (st.loading || st.loadingMore || st.items.size >= st.total) return
+        loadWeijianPage(reset = false)
+    }
+
+    fun weijianSelectCampus(campus: String) {
+        if (_weijian.value.campus == campus) return
+        _weijian.update { it.copy(campus = campus) }
+        loadWeijianPage(reset = true)
+    }
+
+    fun weijianSelectAreaType(areaType: String) {
+        if (_weijian.value.areaType == areaType) return
+        _weijian.update { it.copy(areaType = areaType) }
+        loadWeijianPage(reset = true)
+    }
+
+    fun weijianSelectCategory(category: String) {
+        val next = if (_weijian.value.category == category) "" else category
+        _weijian.update { it.copy(category = next) }
+        loadWeijianPage(reset = true)
+    }
+
+    fun weijianSelectSort(sortKey: String) {
+        if (_weijian.value.sort == sortKey) return
+        _weijian.update { it.copy(sort = sortKey) }
+        loadWeijianPage(reset = true)
+    }
+
+    fun weijianSearch(query: String, immediate: Boolean = false) {
+        _weijian.update { it.copy(query = query) }
+        weijianSearchJob?.cancel()
+        weijianSearchJob = viewModelScope.launch {
+            if (!immediate) delay(320)
+            loadWeijianPage(reset = true)
+        }
+    }
+
+    fun weijianRandom() {
+        val snap = _weijian.value
+        viewModelScope.launch {
+            _weijian.update { it.copy(randomLoading = true) }
+            try {
+                val item = withContext(Dispatchers.IO) {
+                    WeijianClient.fetchRandom(
+                        campus = snap.campus,
+                        areaType = snap.areaType,
+                        category = snap.category,
+                        query = snap.query
+                    )
+                }
+                if (item == null) {
+                    toast("当前筛选条件下没有可推荐的店")
+                }
+                _weijian.update { it.copy(randomItem = item, randomLoading = false) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _weijian.update { it.copy(randomLoading = false) }
+                toast("随机抽选失败：${e.message}")
+            }
+        }
+    }
+
+    fun dismissWeijianRandom() {
+        _weijian.update { it.copy(randomItem = null) }
+    }
+
+    fun openWeijianDetail(item: WeijianClient.FoodItem) {
+        _weijian.update { it.copy(detailItem = item, detailLoading = true) }
+        viewModelScope.launch {
+            try {
+                val fresh = withContext(Dispatchers.IO) { WeijianClient.fetchFoodDetail(item.id) }
+                _weijian.update { st ->
+                    if (st.detailItem?.id == item.id) {
+                        st.copy(
+                            detailItem = fresh,
+                            detailLoading = false,
+                            items = st.items.map { if (it.id == fresh.id) fresh else it }
+                        )
+                    } else st.copy(detailLoading = false)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                _weijian.update { it.copy(detailLoading = false) }
+            }
+        }
+    }
+
+    fun closeWeijianDetail() {
+        _weijian.update { it.copy(detailItem = null, detailLoading = false) }
+    }
+
+    fun likeWeijianFood(id: Int) {
+        if (_weijian.value.likingId == id) return
+        viewModelScope.launch {
+            _weijian.update { it.copy(likingId = id) }
+            try {
+                val newLikes = withContext(Dispatchers.IO) { WeijianClient.likeFood(id) }
+                _weijian.update { st ->
+                    st.copy(
+                        likingId = null,
+                        items = st.items.map { if (it.id == id) it.copy(likesCount = newLikes) else it },
+                        detailItem = st.detailItem?.let { if (it.id == id) it.copy(likesCount = newLikes) else it },
+                        randomItem = st.randomItem?.let { if (it.id == id) it.copy(likesCount = newLikes) else it }
+                    )
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _weijian.update { it.copy(likingId = null) }
+                toast("点赞失败：${e.message}")
+            }
+        }
+    }
+
+    fun openWeijianSubmit() {
+        _weijian.update { it.copy(showSubmit = true) }
+    }
+
+    fun closeWeijianSubmit() {
+        _weijian.update { it.copy(showSubmit = false) }
+    }
+
+    fun submitWeijianFood(req: WeijianClient.SubmitRequest) {
+        if (req.name.isBlank() || req.location.isBlank()) {
+            toast("请填写店名和具体位置")
+            return
+        }
+        viewModelScope.launch {
+            _weijian.update { it.copy(submitting = true) }
+            try {
+                val subId = withContext(Dispatchers.IO) { WeijianClient.submitFood(req) }
+                _weijian.update { it.copy(submitting = false, showSubmit = false) }
+                toast("投稿 #$subId 已提交，审核通过后展示")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _weijian.update { it.copy(submitting = false) }
+                toast("投稿失败：${e.message}")
+            }
+        }
+    }
+
+    fun openWeijianWeb(foodId: Int? = null) {
+        openExternalUrl(WeijianClient.webUrl(foodId))
     }
 }
