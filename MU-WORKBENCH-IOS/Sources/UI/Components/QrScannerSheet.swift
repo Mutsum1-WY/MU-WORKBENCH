@@ -18,7 +18,7 @@ struct QrScannerSheet: View {
                         QrCameraPreview(isScanning: !scannedOnce && !vm.qrBusy) { code in
                             guard !scannedOnce else { return }
                             scannedOnce = true
-                            MuHaptic.impact(.medium)
+                            MuHaptic.medium()
                             Task { await vm.submitQrCheckin(rawQr: code) }
                         }
                         .frame(height: 290)

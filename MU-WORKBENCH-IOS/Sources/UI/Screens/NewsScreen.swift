@@ -36,7 +36,7 @@ struct NewsScreen: View {
                 }
 
                 if !vm.state.portal.lastError.isEmpty {
-                    MuCard(backgroundColor: mu.dangerSoft, borderColor: mu.danger) {
+                    MuCard(backgroundColor: mu.danger.opacity(0.12), borderColor: mu.danger) {
                         Text(vm.state.portal.lastError)
                             .font(.system(size: 12))
                             .foregroundColor(mu.danger)

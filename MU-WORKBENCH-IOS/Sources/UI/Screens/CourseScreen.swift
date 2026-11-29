@@ -172,7 +172,7 @@ struct CourseScreen: View {
             if vm.byrBusy {
                 ProgressView("正在搜索 BYR Docs...")
             } else if !vm.byrError.isEmpty {
-                MuCard(backgroundColor: mu.dangerSoft, borderColor: mu.danger) {
+                MuCard(backgroundColor: mu.danger.opacity(0.12), borderColor: mu.danger) {
                     Text(vm.byrError).font(.system(size: 12)).foregroundColor(mu.danger)
                 }
             } else if vm.byrResults.isEmpty {
@@ -351,7 +351,7 @@ struct CourseScreen: View {
                                     .foregroundColor(mu.ink)
                                 Spacer()
                                 if !hw.score.isEmpty {
-                                    MuChip(text: "\(hw.score) 分", bgColor: mu.okSoft, textColor: mu.ok)
+                                    MuChip(text: "\(hw.score) 分", bgColor: mu.ok.opacity(0.14), textColor: mu.ok)
                                 } else {
                                     MuChip(text: hw.status == 2 ? "已批改" : "已提交", bgColor: mu.surface3, textColor: mu.ink2)
                                 }

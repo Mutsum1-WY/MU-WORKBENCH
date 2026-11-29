@@ -1,6 +1,7 @@
 import Foundation
 
 final class WorkbenchRepository {
+    static let shared = WorkbenchRepository()
     private let fileURL: URL
     private let queue = DispatchQueue(label: "com.mu.workbench.repo", qos: .utility)
 

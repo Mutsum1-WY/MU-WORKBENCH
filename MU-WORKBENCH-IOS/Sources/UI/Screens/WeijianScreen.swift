@@ -54,7 +54,7 @@ struct WeijianScreen: View {
                     ProgressView("正在加载柏油味鉴...")
                         .padding(.vertical, 24)
                 } else if !vm.wjError.isEmpty {
-                    MuCard(backgroundColor: mu.dangerSoft, borderColor: mu.danger) {
+                    MuCard(backgroundColor: mu.danger.opacity(0.12), borderColor: mu.danger) {
                         Text(vm.wjError).font(.system(size: 12)).foregroundColor(mu.danger)
                     }
                 } else if vm.wjFoods.isEmpty {
