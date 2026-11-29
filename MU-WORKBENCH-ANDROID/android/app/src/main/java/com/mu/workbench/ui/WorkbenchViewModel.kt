@@ -21,6 +21,7 @@ import com.mu.workbench.MuKeepAlive
 import com.mu.workbench.MuNative
 import com.mu.workbench.alarm.NotificationHelper
 import com.mu.workbench.data.*
+import com.mu.workbench.domain.AppMetrics
 import com.mu.workbench.domain.AppUpdater
 import com.mu.workbench.domain.ByrDocsClient
 import com.mu.workbench.domain.NativeClients
@@ -1562,11 +1563,11 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(ctx.packageName, 0)
             }
-            val verName = info.versionName?.takeIf { it.isNotBlank() } ?: "2.34"
+            val verName = info.versionName?.takeIf { it.isNotBlank() } ?: "2.34.1"
             val verCode = PackageInfoCompat.getLongVersionCode(info)
             verName to verCode
         } catch (_: Throwable) {
-            "2.34" to 0L
+            "2.34.1" to 0L
         }
     }
 
@@ -1586,6 +1587,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now()
         if (today != _nowDate.value) _nowDate.value = today
         tickTimers()
+        viewModelScope.launch(Dispatchers.IO) { AppMetrics.ping(ctx) }
 
         if (fromBackground) {
             val snap = _updateState.value
