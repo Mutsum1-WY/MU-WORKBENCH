@@ -1,0 +1,43 @@
+name: MuWorkbench
+options:
+  bundleIdPrefix: com.mu
+  deploymentTarget:
+    iOS: "16.0"
+  xcodeVersion: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    MARKETING_VERSION: "2.34.2"
+    CURRENT_PROJECT_VERSION: "50"
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+targets:
+  MuWorkbench:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: Sources
+    resources:
+      - path: Resources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: MU Workbench
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen: {}
+        ITSAppUsesNonExemptEncryption: false
+        NSCameraUsageDescription: "用于扫描课堂二维码完成云邮扫码签到"
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: false
+          NSExceptionDomains:
+            bupt.edu.cn:
+              NSIncludesSubdomains: true
+              NSExceptionAllowsInsecureHTTPLoads: true
+              NSExceptionRequiresForwardSecrecy: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mu.workbench
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
