@@ -17,6 +17,7 @@ struct CalendarScreen: View {
         let isWorkday = TodoEngine.isWorkday(date: selDateObj, state: vm.state, builtin: vm.builtinHolidays)
         let td = vm.effectiveTimetable()
         let ws = ScheduleEngine.weekStatus(td, today: selDateObj)
+        let wsLabel = ws.daysBeforeStart > 0 ? "距开学 \(ws.daysBeforeStart) 天" : (ws.inRange ? "第 \(ws.week) 周" : "假期中")
         let selClasses = ScheduleEngine.classesForDay(td, week: ws.week, weekday: TodoEngine.isoWeekday(selDateObj), now: selDateObj)
 
         ScrollView {
@@ -98,7 +99,7 @@ struct CalendarScreen: View {
                             Text(vm.selectedDate)
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundColor(mu.ink)
-                            Text("\(selHoliday?.name.isEmpty == false ? "\(selHoliday!.name) · " : "")\(isWorkday ? "工作日" : "休息日") · \(ws.label)")
+                            Text("\(selHoliday?.name.isEmpty == false ? "\(selHoliday!.name) · " : "")\(isWorkday ? "工作日" : "休息日") · \(wsLabel)")
                                 .font(.system(size: 12))
                                 .foregroundColor(mu.ink2)
                         }
@@ -114,13 +115,12 @@ struct CalendarScreen: View {
 
                 if !selClasses.isEmpty {
                     MuSectionHeader(title: "当日课程", badge: "\(selClasses.count) 节")
-                    ForEach(selClasses.indices, id: \.self) { i in
-                        let c = selClasses[i]
+                    ForEach(selClasses) { c in
                         MuCard {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(c.item.name).font(.system(size: 14, weight: .bold)).foregroundColor(mu.ink)
-                                    Text("\(c.timeRange) · \(c.room)").font(.system(size: 11)).foregroundColor(mu.ink2)
+                                    Text("\(c.startTime)-\(c.endTime) · \(c.room)").font(.system(size: 11)).foregroundColor(mu.ink2)
                                 }
                                 Spacer()
                                 MuChip(text: "第\(c.item.start)-\(c.item.end)节", bgColor: mu.accentSoft, textColor: mu.accent)

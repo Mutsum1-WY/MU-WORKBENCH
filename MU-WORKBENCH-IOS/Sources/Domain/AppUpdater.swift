@@ -6,6 +6,14 @@ enum AppUpdater {
     static let apiLatestURL = "https://api.github.com/repos/\(repoOwner)/\(repoName)/releases/latest"
     static let releasesPageURL = "https://github.com/\(repoOwner)/\(repoName)/releases/latest"
 
+    static var currentVersionName: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.34.2"
+    }
+
+    static var currentVersionCode: String {
+        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "50"
+    }
+
     struct ReleaseInfo: Equatable {
         var tagName: String
         var versionName: String

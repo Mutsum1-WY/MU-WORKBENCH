@@ -96,8 +96,7 @@ struct CourseScreen: View {
                         .foregroundColor(mu.ink2)
                 }
             } else {
-                ForEach(dayClasses.indices, id: \.self) { i in
-                    let c = dayClasses[i]
+                ForEach(dayClasses) { c in
                     MuCard {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
@@ -108,9 +107,9 @@ struct CourseScreen: View {
                                 MuChip(text: "第\(c.item.start)-\(c.item.end)节", bgColor: mu.accentSoft, textColor: mu.accent)
                             }
                             HStack(spacing: 10) {
-                                Label(c.timeRange, systemImage: "clock")
+                                Label("\(c.startTime)-\(c.endTime)", systemImage: "clock")
                                 if !c.room.isEmpty { Label(c.room, systemImage: "mappin") }
-                                if !c.item.teacher.isEmpty { Label(c.item.teacher, systemImage: "person") }
+                                if !c.teacherShort.isEmpty { Label(c.teacherShort, systemImage: "person") }
                             }
                             .font(.system(size: 11))
                             .foregroundColor(mu.ink2)
@@ -159,10 +158,9 @@ struct CourseScreen: View {
 
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            let types = [("", "全部"), ("paper", "试卷"), ("book", "教材"), ("doc", "资料")]
-                            ForEach(types, id: \.0) { t, lbl in
+                            ForEach(ByrDocsClient.DocType.allCases) { t in
                                 MuTactileButton(action: { vm.byrType = t; Task { await vm.searchByrDocs() } }) {
-                                    MuChip(text: lbl, bgColor: vm.byrType == t ? mu.accent : mu.surface3, textColor: vm.byrType == t ? .white : mu.ink2)
+                                    MuChip(text: t.label, bgColor: vm.byrType == t ? mu.accent : mu.surface3, textColor: vm.byrType == t ? .white : mu.ink2)
                                 }
                             }
                         }
@@ -194,14 +192,15 @@ struct CourseScreen: View {
                                 if !item.type.isEmpty {
                                     MuChip(text: item.type, bgColor: mu.accentSoft, textColor: mu.accent)
                                 }
-                                if !item.displayCourse.isEmpty {
-                                    Text(item.displayCourse).font(.system(size: 11)).foregroundColor(mu.ink2)
+                                if !item.meta.isEmpty {
+                                    Text(item.meta.joined(separator: " · ")).font(.system(size: 11)).foregroundColor(mu.ink2)
                                 }
-                                if !item.displaySize.isEmpty {
-                                    Text(item.displaySize).font(.system(size: 11)).foregroundColor(mu.ink3)
+                                if !item.sizeText.isEmpty {
+                                    Text(item.sizeText).font(.system(size: 11)).foregroundColor(mu.ink3)
                                 }
                                 Spacer()
-                                if let u = URL(string: item.downloadUrl.isEmpty ? item.detailUrl : item.downloadUrl) {
+                                let linkStr = item.url.isEmpty ? item.wikiUrl : item.url
+                                if let u = URL(string: linkStr) {
                                     Link("打开", destination: u)
                                         .font(.system(size: 12, weight: .bold))
                                         .foregroundColor(mu.accent)

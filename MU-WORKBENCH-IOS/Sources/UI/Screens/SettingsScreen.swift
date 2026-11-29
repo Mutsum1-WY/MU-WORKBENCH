@@ -53,7 +53,7 @@ struct SettingsScreen: View {
                         get: { vm.state.settings.remindOn },
                         set: { on in
                             vm.state.settings.remindOn = on
-                            if on { NotificationHelper.shared.requestAuthorization() }
+                            if on { NotificationHelper.requestAuthorization() }
                             vm.saveState(rescheduleNotifications: true)
                         }
                     ))
@@ -148,7 +148,9 @@ struct SettingsScreen: View {
                     }
                     .disabled(vm.updateBusy)
 
-                    Link("前往 GitHub Releases 页面", destination: AppUpdater.releasesPageURL)
+                    if let relURL = URL(string: AppUpdater.releasesPageURL) {
+                        Link("前往 GitHub Releases 页面", destination: relURL)
+                    }
                 }
             }
             .navigationTitle("设置")

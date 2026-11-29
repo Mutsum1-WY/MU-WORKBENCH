@@ -112,7 +112,7 @@ struct WorkbenchShellView: View {
             ForEach(MainTab.allCases) { item in
                 let isSel = vm.tab == item
                 MuTactileButton(action: {
-                    MuHaptic.selection()
+                    MuHaptic.light()
                     vm.tab = item
                 }) {
                     VStack(spacing: 3) {

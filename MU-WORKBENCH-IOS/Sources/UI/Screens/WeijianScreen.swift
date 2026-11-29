@@ -38,9 +38,11 @@ struct WeijianScreen: View {
                                 }
                             }
                             Spacer()
-                            Link("网页版", destination: WeijianClient.webUrl())
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(mu.accent)
+                            if let wUrl = URL(string: WeijianClient.webUrl()) {
+                                Link("网页版", destination: wUrl)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(mu.accent)
+                            }
                             MuTactileButton(action: { showSubmit = true }) {
                                 MuChip(text: "+ 投稿", bgColor: mu.accentSoft, textColor: mu.accent)
                             }
@@ -73,25 +75,25 @@ struct WeijianScreen: View {
                                             .font(.system(size: 15, weight: .bold))
                                             .foregroundColor(mu.ink)
                                         Spacer()
-                                        if food.price > 0 {
-                                            Text(String(format: "¥%.1f", food.price))
+                                        if let p = food.avgPrice, p > 0 {
+                                            Text("¥\(p)")
                                                 .font(.system(size: 13, weight: .black))
                                                 .foregroundColor(mu.accent)
                                         }
                                     }
                                     HStack(spacing: 6) {
-                                        MuChip(text: "\(food.campus) · \(food.canteen)", bgColor: mu.surface3, textColor: mu.ink2)
-                                        if !food.stall.isEmpty {
-                                            Text(food.stall).font(.system(size: 11)).foregroundColor(mu.ink2)
+                                        MuChip(text: "\(food.campus) · \(food.areaType)", bgColor: mu.surface3, textColor: mu.ink2)
+                                        if !food.location.isEmpty {
+                                            Text(food.location).font(.system(size: 11)).foregroundColor(mu.ink2)
                                         }
                                         Spacer()
-                                        Label("\(String(format: "%.1f", food.ratingAvg))", systemImage: "star.fill")
+                                        Label("\(food.rating)", systemImage: "star.fill")
                                             .font(.system(size: 11, weight: .bold))
                                             .foregroundColor(mu.warn)
                                         MuTactileButton(action: {
                                             Task { await vm.likeWeijianFood(id: food.id) }
                                         }) {
-                                            Label("\(food.likes)", systemImage: vm.wjLikedIds.contains(food.id) ? "heart.fill" : "heart")
+                                            Label("\(food.likesCount)", systemImage: vm.wjLikedIds.contains(food.id) ? "heart.fill" : "heart")
                                                 .font(.system(size: 11, weight: .bold))
                                                 .foregroundColor(vm.wjLikedIds.contains(food.id) ? mu.danger : mu.ink2)
                                         }
@@ -127,7 +129,7 @@ struct WeijianScreen: View {
 
 private struct WeijianDetailSheet: View {
     @ObservedObject var vm: WorkbenchViewModel
-    let detail: WeijianFoodDetail
+    let detail: WeijianClient.FoodItem
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -135,37 +137,25 @@ private struct WeijianDetailSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(detail.name).font(.title2.bold())
-                    Text("\(detail.campus) · \(detail.canteen) · \(detail.stall)")
+                    Text("\(detail.campus) · \(detail.areaType) · \(detail.location)")
                         .font(.subheadline)
                         .foregroundColor(.secondary)
+                    if !detail.recommendedDishes.isEmpty {
+                        Text("推荐菜品：\(detail.recommendedDishes)").font(.subheadline)
+                    }
                     if !detail.description.isEmpty {
                         Text(detail.description).font(.body)
                     }
                     HStack {
-                        Label("评分 \(String(format: "%.1f", detail.ratingAvg)) (\(detail.ratingCount))", systemImage: "star.fill")
+                        Label("评分 \(detail.rating) / 5", systemImage: "star.fill")
                             .foregroundColor(.orange)
                         Spacer()
                         Button {
                             Task { await vm.likeWeijianFood(id: detail.id) }
                         } label: {
-                            Label("\(detail.likes) 赞", systemImage: "heart.fill")
+                            Label("\(detail.likesCount) 赞", systemImage: "heart.fill")
                         }
                         .buttonStyle(.borderedProminent)
-                    }
-                    Divider()
-                    Text("同学评价 (\(detail.comments.count))").font(.headline)
-                    ForEach(detail.comments) { c in
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack {
-                                Text(c.author.isEmpty ? "匿名邮子" : c.author).font(.caption.bold())
-                                Spacer()
-                                Text("★ \(c.rating)").font(.caption).foregroundColor(.orange)
-                            }
-                            Text(c.content).font(.subheadline)
-                        }
-                        .padding(10)
-                        .background(Color.secondary.opacity(0.08))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
                 }
                 .padding()
@@ -187,8 +177,8 @@ private struct WeijianSubmitSheet: View {
 
     @State private var name = ""
     @State private var campus = "海淀"
-    @State private var canteen = "学生食堂"
-    @State private var stall = ""
+    @State private var areaType = "校内食堂"
+    @State private var location = ""
     @State private var price = ""
     @State private var desc = ""
     @State private var busy = false
@@ -202,9 +192,9 @@ private struct WeijianSubmitSheet: View {
                         Text("海淀").tag("海淀")
                         Text("沙河").tag("沙河")
                     }
-                    TextField("食堂（如：学生食堂 / 教工食堂）", text: $canteen)
-                    TextField("窗口（可选）", text: $stall)
-                    TextField("价格（元，可选）", text: $price).keyboardType(.decimalPad)
+                    TextField("区域（如：校内食堂 / 周边小店）", text: $areaType)
+                    TextField("位置 / 窗口（如：学生食堂二楼）", text: $location)
+                    TextField("人均价格（元，可选）", text: $price).keyboardType(.decimalPad)
                     TextField("推荐理由 / 避雷说明", text: $desc, axis: .vertical).lineLimit(3...5)
                 }
             }
@@ -217,10 +207,16 @@ private struct WeijianSubmitSheet: View {
                         busy = true
                         Task {
                             do {
-                                let req = WeijianSubmitReq(
-                                    name: name, campus: campus, canteen: canteen, stall: stall,
-                                    category: "正餐", price: Double(price) ?? 0, description: desc,
-                                    tags: [], author: "MU-WORKBENCH", rating: 5
+                                let req = WeijianClient.SubmitRequest(
+                                    name: name,
+                                    campus: campus,
+                                    areaType: areaType,
+                                    category: "正餐",
+                                    location: location.isEmpty ? areaType : location,
+                                    avgPrice: price,
+                                    rating: 5,
+                                    submitterName: "MU-WORKBENCH",
+                                    description: desc
                                 )
                                 _ = try await WeijianClient.submitFood(req)
                                 vm.showToast("投稿成功！")

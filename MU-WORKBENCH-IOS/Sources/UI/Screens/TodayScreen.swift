@@ -12,6 +12,7 @@ struct TodayScreen: View {
         let pct = totalCount > 0 ? Int((Double(doneCount) / Double(totalCount)) * 100) : 0
         let td = vm.effectiveTimetable()
         let ws = ScheduleEngine.weekStatus(td)
+        let wsLabel = ws.daysBeforeStart > 0 ? "距开学 \(ws.daysBeforeStart) 天" : (ws.inRange ? "第 \(ws.week)/\(ws.totalWeeks) 周" : "假期中")
         let todayClasses = ScheduleEngine.classesForDay(td, week: ws.week, weekday: TodoEngine.isoWeekday(vm.clockNow), now: vm.clockNow)
         let ucUndone = vm.state.ucloud.items.filter { !vm.state.ucloud.done.contains($0.id) }
 
@@ -21,7 +22,7 @@ struct TodayScreen: View {
                     updateBanner(info)
                 }
 
-                heroCard(doneCount: doneCount, totalCount: totalCount, pct: pct, weekStatus: ws, todayClassesCount: todayClasses.count, ucCount: ucUndone.count)
+                heroCard(doneCount: doneCount, totalCount: totalCount, pct: pct, weekLabel: wsLabel, todayClassesCount: todayClasses.count, ucCount: ucUndone.count)
 
                 // Quick actions row
                 HStack(spacing: 8) {
@@ -62,7 +63,7 @@ struct TodayScreen: View {
                 // Today's Classes
                 MuSectionHeader(
                     title: "今日课表",
-                    badge: ws.inTerm ? "第 \(ws.week) 周 · \(todayClasses.count) 节" : ws.label
+                    badge: ws.inRange ? "第 \(ws.week) 周 · \(todayClasses.count) 节" : wsLabel
                 )
 
                 if todayClasses.isEmpty {
@@ -70,15 +71,14 @@ struct TodayScreen: View {
                         HStack {
                             Image(systemName: "sparkles")
                                 .foregroundColor(mu.accent)
-                            Text(ws.inTerm ? "今天没有排课，自由支配时间！" : ws.label)
+                            Text(ws.inRange ? "今天没有排课，自由支配时间！" : wsLabel)
                                 .font(.system(size: 13))
                                 .foregroundColor(mu.ink2)
                             Spacer()
                         }
                     }
                 } else {
-                    ForEach(todayClasses.indices, id: \.self) { idx in
-                        let cls = todayClasses[idx]
+                    ForEach(todayClasses) { cls in
                         classRow(cls)
                     }
                 }
@@ -159,7 +159,7 @@ struct TodayScreen: View {
         MuCard(backgroundColor: mu.accentSoft, borderColor: mu.accent) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("发现新版本 v\(info.version)")
+                    Text("发现新版本 v\(info.versionName)")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundColor(mu.ink)
                     Text("点击前往 GitHub Release 下载最新安装包")
@@ -167,19 +167,21 @@ struct TodayScreen: View {
                         .foregroundColor(mu.ink2)
                 }
                 Spacer()
-                Link("去下载", destination: URL(string: info.htmlUrl) ?? AppUpdater.releasesPageURL)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(mu.accent)
-                    .clipShape(Capsule())
+                if let u = URL(string: info.htmlUrl) ?? URL(string: AppUpdater.releasesPageURL) {
+                    Link("去下载", destination: u)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(mu.accent)
+                        .clipShape(Capsule())
+                }
             }
         }
     }
 
     @ViewBuilder
-    private func heroCard(doneCount: Int, totalCount: Int, pct: Int, weekStatus: ScheduleEngine.WeekStatus, todayClassesCount: Int, ucCount: Int) -> some View {
+    private func heroCard(doneCount: Int, totalCount: Int, pct: Int, weekLabel: String, todayClassesCount: Int, ucCount: Int) -> some View {
         let timeStr: String = {
             let df = DateFormatter(); df.dateFormat = "HH:mm"
             return df.string(from: vm.clockNow)
@@ -198,7 +200,7 @@ struct TodayScreen: View {
                             Text(timeStr)
                                 .font(.system(size: 32, weight: .black, design: .rounded))
                                 .foregroundColor(.white)
-                            Text("\(dateStr) · \(weekStatus.label)")
+                            Text("\(dateStr) · \(weekLabel)")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundColor(.white.opacity(0.9))
                         }
@@ -225,7 +227,7 @@ struct TodayScreen: View {
                         Text(timeStr)
                             .font(.system(size: 38, weight: .black))
                             .foregroundColor(mu.ink)
-                        Text("\(weekStatus.label) · 课程 \(todayClassesCount) · 云邮 \(ucCount)")
+                        Text("\(weekLabel) · 课程 \(todayClassesCount) · 云邮 \(ucCount)")
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(mu.ink)
                     }
@@ -256,7 +258,7 @@ struct TodayScreen: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(weekStatus.label)
+                        Text(weekLabel)
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(mu.ink)
                         Text("待办 \(doneCount)/\(totalCount) · 课 \(todayClassesCount) · 云邮 \(ucCount)")
@@ -278,7 +280,7 @@ struct TodayScreen: View {
                         Text(timeStr)
                             .font(.system(size: 36, weight: .black, design: .rounded))
                             .foregroundColor(mu.skin == .ios ? mu.ink : .white)
-                        Text("\(weekStatus.label) · 课程 \(todayClassesCount) 节 · 云邮 \(ucCount)")
+                        Text("\(weekLabel) · 课程 \(todayClassesCount) 节 · 云邮 \(ucCount)")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundColor(mu.skin == .ios ? mu.ink2 : (mu.skin == .p3r ? mu.p3Cyan : mu.accent2))
                     }
@@ -299,9 +301,9 @@ struct TodayScreen: View {
         }
     }
 
-    private func classRow(_ cls: ScheduleEngine.DayClass) -> some View {
+    private func classRow(_ cls: ScheduleEngine.TodayClassInfo) -> some View {
         MuCard(
-            borderColor: cls.state == .ongoing ? mu.accent : nil
+            borderColor: cls.status == .live ? mu.accent : nil
         ) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -309,28 +311,28 @@ struct TodayScreen: View {
                         .font(.system(size: 14, weight: .bold))
                         .foregroundColor(mu.ink)
                     Spacer()
-                    if cls.state == .ongoing {
+                    if cls.status == .live {
                         MuChip(text: "进行中", bgColor: mu.accent, textColor: .white)
-                    } else if cls.state == .upcoming {
+                    } else if cls.status == .upcoming {
                         MuChip(text: "第\(cls.item.start)-\(cls.item.end)节", bgColor: mu.accentSoft, textColor: mu.accent)
                     } else {
                         MuChip(text: "已结束", bgColor: mu.surface3, textColor: mu.ink3)
                     }
                 }
                 HStack(spacing: 10) {
-                    Label(cls.timeRange, systemImage: "clock")
+                    Label("\(cls.startTime)-\(cls.endTime)", systemImage: "clock")
                     if !cls.room.isEmpty {
                         Label(cls.room, systemImage: "mappin.and.ellipse")
                     }
-                    if !cls.item.teacher.isEmpty {
-                        Label(cls.item.teacher, systemImage: "person")
+                    if !cls.teacherShort.isEmpty {
+                        Label(cls.teacherShort, systemImage: "person")
                     }
                 }
                 .font(.system(size: 11))
                 .foregroundColor(mu.ink2)
 
-                if cls.state == .ongoing {
-                    ProgressView(value: cls.progress)
+                if cls.status == .live {
+                    ProgressView(value: cls.remainingProgress)
                         .tint(mu.accent)
                 }
             }

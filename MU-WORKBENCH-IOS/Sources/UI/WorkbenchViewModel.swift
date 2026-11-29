@@ -70,20 +70,20 @@ final class WorkbenchViewModel: ObservableObject {
     @Published var hwSelectedTermId: String = ""
 
     // BYR Docs
-    @Published var byrStats: ByrDocsStats? = nil
+    @Published var byrStats: ByrDocsClient.Stats? = nil
     @Published var byrQuery: String = ""
-    @Published var byrType: String = ""
-    @Published var byrResults: [ByrDocsItem] = []
+    @Published var byrType: ByrDocsClient.DocType = .all
+    @Published var byrResults: [ByrDocsClient.Item] = []
     @Published var byrBusy: Bool = false
     @Published var byrError: String = ""
 
     // Weijian
-    @Published var wjMeta: WeijianMeta? = nil
-    @Published var wjFoods: [WeijianFoodItem] = []
+    @Published var wjMeta: WeijianClient.Meta? = nil
+    @Published var wjFoods: [WeijianClient.FoodItem] = []
     @Published var wjTotal: Int = 0
     @Published var wjBusy: Bool = false
     @Published var wjError: String = ""
-    @Published var wjSelectedDetail: WeijianFoodDetail? = nil
+    @Published var wjSelectedDetail: WeijianClient.FoodItem? = nil
     @Published var wjLikedIds: Set<Int> = []
 
     // Updater
@@ -135,7 +135,7 @@ final class WorkbenchViewModel: ObservableObject {
             }
             if pomoLeftSec == 0 {
                 pomoRunning = false
-                NotificationHelper.shared.playChime(level: state.settings.soundLevel)
+                NotificationHelper.playChime(level: state.settings.soundLevel)
                 if !pomoIsBreak {
                     let today = TodoEngine.todayKey()
                     if state.todayPomoDate != today {
@@ -167,7 +167,7 @@ final class WorkbenchViewModel: ObservableObject {
             }
             if cdLeftSec == 0 {
                 cdRunning = false
-                NotificationHelper.shared.playChime(level: state.settings.soundLevel)
+                NotificationHelper.playChime(level: state.settings.soundLevel)
                 showToast("倒计时结束")
             }
         }
@@ -176,7 +176,7 @@ final class WorkbenchViewModel: ObservableObject {
     func saveState(rescheduleNotifications: Bool = false) {
         WorkbenchRepository.shared.save(state)
         if rescheduleNotifications {
-            NotificationHelper.shared.rescheduleAll(state: state, builtinHolidays: builtinHolidays)
+            NotificationHelper.rescheduleAll(state: state, builtinHolidays: builtinHolidays)
         }
     }
 
@@ -230,7 +230,7 @@ final class WorkbenchViewModel: ObservableObject {
             state.todos[idx].doneDates.removeAll { $0 == dateKey }
         } else {
             state.todos[idx].doneDates.append(dateKey)
-            MuHaptic.success()
+            MuHaptic.medium()
         }
         saveState(rescheduleNotifications: true)
     }
@@ -343,7 +343,7 @@ final class WorkbenchViewModel: ObservableObject {
             let (syncedCfg, items) = try await BuptNetworkClients.syncUcloudTodos(cfg)
             state.ucloud = syncedCfg
             saveState()
-            MuHaptic.success()
+            MuHaptic.medium()
             showToast("云邮已同步：\(items.count) 条未完成")
         } catch {
             state.ucloud.lastError = error.localizedDescription
@@ -377,7 +377,7 @@ final class WorkbenchViewModel: ObservableObject {
             state.ucloud.done.removeAll { $0 == itemId }
         } else {
             state.ucloud.done.append(itemId)
-            MuHaptic.success()
+            MuHaptic.medium()
         }
         saveState()
     }
@@ -410,7 +410,7 @@ final class WorkbenchViewModel: ObservableObject {
             if let updated = res.updatedCfg { state.ucloud = updated; saveState() }
             qrResult = res
             if res.ok {
-                MuHaptic.success()
+                MuHaptic.medium()
                 showToast(res.summaryMsg)
             } else {
                 showToast(res.summaryMsg, isError: true)
@@ -509,7 +509,7 @@ final class WorkbenchViewModel: ObservableObject {
             state.timetable.user = user
             state.timetable.pwd = pwd
             saveState()
-            MuHaptic.success()
+            MuHaptic.medium()
             showToast("教务登录测试通过")
         } catch {
             showToast(error.localizedDescription, isError: true)
@@ -539,7 +539,7 @@ final class WorkbenchViewModel: ObservableObject {
             state.timetable.trace = res.trace
             kbViewWeek = max(1, ScheduleEngine.currentWeek(effectiveTimetable()))
             saveState()
-            MuHaptic.success()
+            MuHaptic.medium()
             showToast("课表已更新：\(res.timetable.courses.count) 门课程")
         } catch {
             state.timetable.lastError = error.localizedDescription
@@ -642,7 +642,7 @@ final class WorkbenchViewModel: ObservableObject {
         await loadWeijianList()
     }
 
-    func loadWeijianList(q: String = "", campus: String = "", canteen: String = "", category: String = "", sort: String = "hot") async {
+    func loadWeijianList(q: String = "", campus: String = "", areaType: String = "", category: String = "", sort: String = "latest") async {
         wjBusy = true
         wjError = ""
         defer { wjBusy = false }
@@ -650,7 +650,7 @@ final class WorkbenchViewModel: ObservableObject {
             if wjMeta == nil {
                 wjMeta = try await WeijianClient.fetchMeta()
             }
-            let res = try await WeijianClient.fetchFoods(q: q, campus: campus, canteen: canteen, category: category, sort: sort)
+            let res = try await WeijianClient.fetchFoods(campus: campus, areaType: areaType, category: category, query: q, sort: sort)
             wjFoods = res.items
             wjTotal = res.total
         } catch {
@@ -671,12 +671,12 @@ final class WorkbenchViewModel: ObservableObject {
             let likes = try await WeijianClient.likeFood(id: id)
             wjLikedIds.insert(id)
             if let idx = wjFoods.firstIndex(where: { $0.id == id }) {
-                wjFoods[idx].likes = likes
+                wjFoods[idx].likesCount = likes
             }
             if wjSelectedDetail?.id == id {
-                wjSelectedDetail?.likes = likes
+                wjSelectedDetail?.likesCount = likes
             }
-            MuHaptic.success()
+            MuHaptic.light()
         } catch {
             showToast(error.localizedDescription, isError: true)
         }
@@ -689,15 +689,12 @@ final class WorkbenchViewModel: ObservableObject {
         if manual { updateBusy = true }
         defer { if manual { updateBusy = false } }
         do {
-            if let rel = try await AppUpdater.fetchLatestRelease() {
-                if AppUpdater.isNewer(remote: rel.version, local: AppUpdater.currentVersionName) {
-                    updateInfo = rel
-                    if manual { showToast("发现新版本 v\(rel.version)") }
-                } else if manual {
-                    showToast("当前已是最新版本 v\(AppUpdater.currentVersionName)")
-                }
+            let rel = try await AppUpdater.fetchLatestRelease()
+            if AppUpdater.isNewer(remote: rel.versionName, local: AppUpdater.currentVersionName) {
+                updateInfo = rel
+                if manual { showToast("发现新版本 v\(rel.versionName)") }
             } else if manual {
-                showToast("暂无可用更新")
+                showToast("当前已是最新版本 v\(AppUpdater.currentVersionName)")
             }
         } catch {
             if manual { showToast("检查更新失败：\(error.localizedDescription)", isError: true) }
