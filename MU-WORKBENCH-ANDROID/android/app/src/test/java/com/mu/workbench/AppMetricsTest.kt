@@ -1,6 +1,7 @@
 package com.mu.workbench
 
 import com.mu.workbench.domain.AppMetrics
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -9,29 +10,20 @@ import org.junit.Test
 class AppMetricsTest {
 
     @Test
-    fun urls_matchExpectedAbacusEndpoints() {
-        assertEquals(
-            "https://abacus.jasoncameron.dev/hit/mu-workbench-bupt-app/users_total",
-            AppMetrics.totalHitUrl()
-        )
-        assertEquals(
-            "https://abacus.jasoncameron.dev/hit/mu-workbench-bupt-app/dau_2026-11-29",
-            AppMetrics.dailyHitUrl("2026-11-29")
-        )
-        assertEquals(
-            "https://abacus.jasoncameron.dev/get/mu-workbench-bupt-app/users_total",
-            AppMetrics.totalGetUrl()
-        )
-        assertEquals(
-            "https://abacus.jasoncameron.dev/get/mu-workbench-bupt-app/dau_2026-11-29",
-            AppMetrics.dailyGetUrl("2026-11-29")
-        )
+    fun endpoints_pointToWeijianServer() {
+        assertEquals("https://59.110.42.2/api/workbench/ping", AppMetrics.PING_URL)
+        assertEquals("https://59.110.42.2/api/workbench/stats", AppMetrics.STATS_URL)
     }
 
     @Test
-    fun shouldReportDaily_deduplicatesSameDay() {
-        assertTrue(AppMetrics.shouldReportDaily(null, "2026-11-29"))
-        assertTrue(AppMetrics.shouldReportDaily("2026-11-28", "2026-11-29"))
-        assertFalse(AppMetrics.shouldReportDaily("2026-11-29", "2026-11-29"))
+    fun buildPayload_andShouldPing_workCorrectly() {
+        val obj = JSONObject(AppMetrics.buildPayload("abc12345-6789", " 2.34.2 "))
+        assertEquals("abc12345-6789", obj.getString("install_id"))
+        assertEquals("2.34.2", obj.getString("version"))
+
+        assertTrue(AppMetrics.shouldPing(null, null, "2026-11-29", "2.34.2"))
+        assertTrue(AppMetrics.shouldPing("2026-11-28", "2.34.2", "2026-11-29", "2.34.2"))
+        assertTrue(AppMetrics.shouldPing("2026-11-29", "2.34.1", "2026-11-29", "2.34.2"))
+        assertFalse(AppMetrics.shouldPing("2026-11-29", "2.34.2", "2026-11-29", "2.34.2"))
     }
 }

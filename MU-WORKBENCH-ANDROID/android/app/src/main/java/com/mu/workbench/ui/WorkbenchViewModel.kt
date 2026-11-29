@@ -1563,11 +1563,11 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(ctx.packageName, 0)
             }
-            val verName = info.versionName?.takeIf { it.isNotBlank() } ?: "2.34.1"
+            val verName = info.versionName?.takeIf { it.isNotBlank() } ?: "2.34.2"
             val verCode = PackageInfoCompat.getLongVersionCode(info)
             verName to verCode
         } catch (_: Throwable) {
-            "2.34.1" to 0L
+            "2.34.2" to 0L
         }
     }
 
@@ -1587,7 +1587,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now()
         if (today != _nowDate.value) _nowDate.value = today
         tickTimers()
-        viewModelScope.launch(Dispatchers.IO) { AppMetrics.ping(ctx) }
+        viewModelScope.launch(Dispatchers.IO) { AppMetrics.ping(ctx, _updateState.value.currentVersion) }
 
         if (fromBackground) {
             val snap = _updateState.value
