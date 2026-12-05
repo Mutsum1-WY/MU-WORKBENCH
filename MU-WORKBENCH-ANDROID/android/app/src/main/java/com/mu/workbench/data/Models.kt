@@ -531,6 +531,113 @@ data class SettingsState(
 )
 
 @Immutable
+data class JwStudentProfile(
+    val name: String = "",
+    val studentId: String = "",
+    val college: String = "",
+    val major: String = "",
+    val className: String = ""
+)
+
+@Immutable
+data class JwExamItem(
+    val id: String,
+    val courseCode: String = "",
+    val courseName: String = "",
+    val classNo: String = "",
+    val teacher: String = "",
+    val timeText: String = "",
+    val startDate: String = "",
+    val startTime: String = "",
+    val endTime: String = "",
+    val campus: String = "",
+    val building: String = "",
+    val room: String = "",
+    val seatNo: String = "",
+    val ticketNo: String = "",
+    val arrangeType: String = "",
+    val examMethod: String = "",
+    val deferred: String = "",
+    val remark: String = ""
+)
+
+@Immutable
+data class JwGradeItem(
+    val id: String,
+    val term: String = "",
+    val courseCode: String = "",
+    val courseName: String = "",
+    val groupName: String = "",
+    val scoreText: String = "",
+    val scoreNum: Double? = null,
+    val scoreFlag: String = "",
+    val credit: Double = 0.0,
+    val hours: Double = 0.0,
+    val gpa: Double? = null,
+    val retakeTerm: String = "",
+    val examMode: String = "",
+    val courseAttr: String = "",
+    val courseNature: String = ""
+)
+
+@Immutable
+data class JwSelectRound(
+    val id: String,
+    val term: String = "",
+    val name: String = "",
+    val timeRange: String = "",
+    val enterUrl: String = ""
+)
+
+@Immutable
+data class JwSelectedCourse(
+    val id: String,
+    val term: String = "",
+    val courseCode: String = "",
+    val courseName: String = "",
+    val teacher: String = "",
+    val hours: Double = 0.0,
+    val credit: Double = 0.0,
+    val attr: String = "",
+    val nature: String = "",
+    val exemptListen: String = "",
+    val studyType: String = "",
+    val jx0404id: String = ""
+)
+
+@Immutable
+data class JwCandidateCourse(
+    val jx0404id: String,
+    val courseCode: String = "",
+    val courseName: String = "",
+    val teacher: String = "",
+    val credit: Double = 0.0,
+    val hours: Double = 0.0,
+    val timeText: String = "",
+    val room: String = "",
+    val remainCount: Int = 0,
+    val conflictText: String = "",
+    val categoryKey: String = "xx"
+)
+
+@Immutable
+data class JwglCacheState(
+    val profile: JwStudentProfile = JwStudentProfile(),
+    val terms: List<String> = emptyList(),
+    val selectedExamTerm: String = "",
+    val selectedExamType: String = "",
+    val exams: List<JwExamItem> = emptyList(),
+    val selectedGradeTerm: String = "",
+    val gradeShowMode: String = "max",
+    val grades: List<JwGradeItem> = emptyList(),
+    val selectedCourseTerm: String = "",
+    val selectedCourses: List<JwSelectedCourse> = emptyList(),
+    val rounds: List<JwSelectRound> = emptyList(),
+    val lastSync: Long = 0L,
+    val lastError: String = ""
+)
+
+@Immutable
 data class WorkbenchState(
     val todos: List<TodoItem> = emptyList(),
     val projects: List<ProjectCard> = emptyList(),
@@ -544,5 +651,6 @@ data class WorkbenchState(
     val portal: PortalConfig = PortalConfig(),
     val hw: HwArchiveState = HwArchiveState(),
     val bonus: BonusState = BonusState(),
-    val zz: ZzState = ZzState()
+    val zz: ZzState = ZzState(),
+    val jwgl: JwglCacheState = JwglCacheState()
 )

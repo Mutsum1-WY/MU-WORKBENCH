@@ -229,13 +229,13 @@ object NativeClients {
         return null
     }
 
-    private fun formEncode(params: Map<String, String>): String {
+    internal fun formEncode(params: Map<String, String>): String {
         return params.entries.joinToString("&") { (k, v) ->
             "${URLEncoder.encode(k, "UTF-8")}=${URLEncoder.encode(v, "UTF-8")}"
         }
     }
 
-    private fun htmlUnescape(s: String): String {
+    internal fun htmlUnescape(s: String): String {
         return s.replace("&amp;", "&")
             .replace("&#38;", "&")
             .replace("&#x26;", "&")
@@ -2168,7 +2168,7 @@ object NativeClients {
         return sb.toString()
     }
 
-    private fun jwHttpFollow(
+    internal fun jwHttpFollow(
         url: String,
         method: String = "GET",
         jar: MutableMap<String, String>,
@@ -2228,7 +2228,7 @@ object NativeClients {
         return m?.groupValues?.get(1)?.let { stripHtml(it) }.orEmpty()
     }
 
-    private fun jwLoginToSession(user: String, pwd: String, jar: MutableMap<String, String>, trace: MutableList<String>) {
+    internal fun jwLoginToSession(user: String, pwd: String, jar: MutableMap<String, String>, trace: MutableList<String>) {
         trace += "① 打开教务系统登录页"
         jwHttpFollow("$JW_BASE/jsxsd/", "GET", jar)
         val enc = "${jwEncodeInp(user)}%%%${jwEncodeInp(pwd)}"

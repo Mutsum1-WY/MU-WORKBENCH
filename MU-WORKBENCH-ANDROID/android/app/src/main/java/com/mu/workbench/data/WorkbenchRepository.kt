@@ -554,6 +554,107 @@ class WorkbenchRepository(private val ctx: Context) {
             }
         }
 
+        val jwglObj = o.optJSONObject("jwgl") ?: JSONObject()
+        val jwProfObj = jwglObj.optJSONObject("profile") ?: JSONObject()
+        val jwProfile = JwStudentProfile(
+            name = jwProfObj.optString("name"),
+            studentId = jwProfObj.optString("studentId"),
+            college = jwProfObj.optString("college"),
+            major = jwProfObj.optString("major"),
+            className = jwProfObj.optString("className")
+        )
+        val jwTerms = mutableListOf<String>()
+        jwglObj.optJSONArray("terms")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val t = arr.optString(i)
+                if (t.isNotEmpty()) jwTerms += t
+            }
+        }
+        val jwExams = mutableListOf<JwExamItem>()
+        jwglObj.optJSONArray("exams")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                jwExams += JwExamItem(
+                    id = it.optString("id"),
+                    courseCode = it.optString("courseCode"),
+                    courseName = it.optString("courseName"),
+                    classNo = it.optString("classNo"),
+                    teacher = it.optString("teacher"),
+                    timeText = it.optString("timeText"),
+                    startDate = it.optString("startDate"),
+                    startTime = it.optString("startTime"),
+                    endTime = it.optString("endTime"),
+                    campus = it.optString("campus"),
+                    building = it.optString("building"),
+                    room = it.optString("room"),
+                    seatNo = it.optString("seatNo"),
+                    ticketNo = it.optString("ticketNo"),
+                    arrangeType = it.optString("arrangeType"),
+                    examMethod = it.optString("examMethod"),
+                    deferred = it.optString("deferred"),
+                    remark = it.optString("remark")
+                )
+            }
+        }
+        val jwGrades = mutableListOf<JwGradeItem>()
+        jwglObj.optJSONArray("grades")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                val sNum = if (it.has("scoreNum") && !it.isNull("scoreNum")) it.optDouble("scoreNum") else null
+                val gpaVal = if (it.has("gpa") && !it.isNull("gpa")) it.optDouble("gpa") else null
+                jwGrades += JwGradeItem(
+                    id = it.optString("id"),
+                    term = it.optString("term"),
+                    courseCode = it.optString("courseCode"),
+                    courseName = it.optString("courseName"),
+                    groupName = it.optString("groupName"),
+                    scoreText = it.optString("scoreText"),
+                    scoreNum = sNum,
+                    scoreFlag = it.optString("scoreFlag"),
+                    credit = it.optDouble("credit", 0.0),
+                    hours = it.optDouble("hours", 0.0),
+                    gpa = gpaVal,
+                    retakeTerm = it.optString("retakeTerm"),
+                    examMode = it.optString("examMode"),
+                    courseAttr = it.optString("courseAttr"),
+                    courseNature = it.optString("courseNature")
+                )
+            }
+        }
+        val jwSelected = mutableListOf<JwSelectedCourse>()
+        jwglObj.optJSONArray("selectedCourses")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                jwSelected += JwSelectedCourse(
+                    id = it.optString("id"),
+                    term = it.optString("term"),
+                    courseCode = it.optString("courseCode"),
+                    courseName = it.optString("courseName"),
+                    teacher = it.optString("teacher"),
+                    hours = it.optDouble("hours", 0.0),
+                    credit = it.optDouble("credit", 0.0),
+                    attr = it.optString("attr"),
+                    nature = it.optString("nature"),
+                    exemptListen = it.optString("exemptListen"),
+                    studyType = it.optString("studyType"),
+                    jx0404id = it.optString("jx0404id")
+                )
+            }
+        }
+        val jwRounds = mutableListOf<JwSelectRound>()
+        jwglObj.optJSONArray("rounds")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val it = arr.optJSONObject(i) ?: continue
+                jwRounds += JwSelectRound(
+                    id = it.optString("id"),
+                    term = it.optString("term"),
+                    name = it.optString("name"),
+                    timeRange = it.optString("timeRange"),
+                    enterUrl = it.optString("enterUrl")
+                )
+            }
+        }
+
         return WorkbenchState(
             todos = todos,
             projects = projects,
@@ -574,7 +675,22 @@ class WorkbenchRepository(private val ctx: Context) {
                 gradedSeen = gradedSeen
             ),
             bonus = bonus,
-            zz = zz
+            zz = zz,
+            jwgl = JwglCacheState(
+                profile = jwProfile,
+                terms = jwTerms,
+                selectedExamTerm = jwglObj.optString("selectedExamTerm"),
+                selectedExamType = jwglObj.optString("selectedExamType"),
+                exams = jwExams,
+                selectedGradeTerm = jwglObj.optString("selectedGradeTerm"),
+                gradeShowMode = jwglObj.optString("gradeShowMode").ifEmpty { "max" },
+                grades = jwGrades,
+                selectedCourseTerm = jwglObj.optString("selectedCourseTerm"),
+                selectedCourses = jwSelected,
+                rounds = jwRounds,
+                lastSync = jwglObj.optLong("lastSync", 0L),
+                lastError = jwglObj.optString("lastError")
+            )
         )
     }
 
@@ -894,6 +1010,70 @@ class WorkbenchRepository(private val ctx: Context) {
                 put("activityEval", s.zz.activityEval)
                 s.zz.devScores.forEach { (k, v) -> put(k, v) }
             })
+        })
+        root.put("jwgl", JSONObject().apply {
+            put("profile", JSONObject().apply {
+                put("name", s.jwgl.profile.name)
+                put("studentId", s.jwgl.profile.studentId)
+                put("college", s.jwgl.profile.college)
+                put("major", s.jwgl.profile.major)
+                put("className", s.jwgl.profile.className)
+            })
+            put("terms", JSONArray(s.jwgl.terms))
+            put("selectedExamTerm", s.jwgl.selectedExamTerm)
+            put("selectedExamType", s.jwgl.selectedExamType)
+            put("exams", JSONArray().apply {
+                s.jwgl.exams.forEach { e ->
+                    put(JSONObject().apply {
+                        put("id", e.id); put("courseCode", e.courseCode); put("courseName", e.courseName)
+                        put("classNo", e.classNo); put("teacher", e.teacher); put("timeText", e.timeText)
+                        put("startDate", e.startDate); put("startTime", e.startTime); put("endTime", e.endTime)
+                        put("campus", e.campus); put("building", e.building); put("room", e.room)
+                        put("seatNo", e.seatNo); put("ticketNo", e.ticketNo)
+                        put("arrangeType", e.arrangeType); put("examMethod", e.examMethod)
+                        put("deferred", e.deferred); put("remark", e.remark)
+                    })
+                }
+            })
+            put("selectedGradeTerm", s.jwgl.selectedGradeTerm)
+            put("gradeShowMode", s.jwgl.gradeShowMode)
+            put("grades", JSONArray().apply {
+                s.jwgl.grades.forEach { g ->
+                    put(JSONObject().apply {
+                        put("id", g.id); put("term", g.term); put("courseCode", g.courseCode)
+                        put("courseName", g.courseName); put("groupName", g.groupName)
+                        put("scoreText", g.scoreText)
+                        if (g.scoreNum != null) put("scoreNum", g.scoreNum)
+                        put("scoreFlag", g.scoreFlag); put("credit", g.credit); put("hours", g.hours)
+                        if (g.gpa != null) put("gpa", g.gpa)
+                        put("retakeTerm", g.retakeTerm); put("examMode", g.examMode)
+                        put("courseAttr", g.courseAttr); put("courseNature", g.courseNature)
+                    })
+                }
+            })
+            put("selectedCourseTerm", s.jwgl.selectedCourseTerm)
+            put("selectedCourses", JSONArray().apply {
+                s.jwgl.selectedCourses.forEach { c ->
+                    put(JSONObject().apply {
+                        put("id", c.id); put("term", c.term); put("courseCode", c.courseCode)
+                        put("courseName", c.courseName); put("teacher", c.teacher)
+                        put("hours", c.hours); put("credit", c.credit)
+                        put("attr", c.attr); put("nature", c.nature)
+                        put("exemptListen", c.exemptListen); put("studyType", c.studyType)
+                        put("jx0404id", c.jx0404id)
+                    })
+                }
+            })
+            put("rounds", JSONArray().apply {
+                s.jwgl.rounds.forEach { r ->
+                    put(JSONObject().apply {
+                        put("id", r.id); put("term", r.term); put("name", r.name)
+                        put("timeRange", r.timeRange); put("enterUrl", r.enterUrl)
+                    })
+                }
+            })
+            put("lastSync", s.jwgl.lastSync)
+            put("lastError", s.jwgl.lastError)
         })
         return root
     }

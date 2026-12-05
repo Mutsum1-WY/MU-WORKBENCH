@@ -161,14 +161,15 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
     val weekStr = today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
 
     val chapterPair = when {
-        showSettings -> "07" to "07 SYSTEM"
+        showSettings -> "08" to "08 SYSTEM"
         tab == MainTab.TODAY -> "01" to "01 DAILY"
         tab == MainTab.CALENDAR -> "02" to "02 CALENDAR"
         tab == MainTab.FOCUS && focusSub == FocusSub.CLOCK -> "03" to "03 TIME"
         tab == MainTab.FOCUS -> "03" to "03 PROJECTS"
         tab == MainTab.NEWS -> "04" to "04 INFO"
         tab == MainTab.COURSE -> "05" to "05 COURSE"
-        else -> "06" to "06 FOOD"
+        tab == MainTab.WEIJIAN -> "06" to "06 FOOD"
+        else -> "07" to "07 JWGL"
     }
 
     Box(modifier = Modifier.fillMaxSize().background(mu.paper)) {
@@ -229,26 +230,28 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
                     style = mu.skin,
                     modifier = Modifier.fillMaxSize()
                 ) { cur ->
-                    val ch = when (cur) {
-                        MainTab.TODAY -> "01"
-                        MainTab.CALENDAR -> "02"
-                        MainTab.FOCUS -> "03"
-                        MainTab.NEWS -> "04"
-                        MainTab.COURSE -> "05"
-                        MainTab.WEIJIAN -> "06"
-                    }
-                    // 每页自带不透明主题背景，彻底消除切屏叠影与连点卡屏
-                    Box(modifier = Modifier.fillMaxSize().background(mu.paper)) {
-                        MuPageBackground(chapterNumber = ch)
-                        when (cur) {
-                            MainTab.TODAY -> TodayScreen(vm)
-                            MainTab.CALENDAR -> CalendarScreen(vm)
-                            MainTab.FOCUS -> FocusScreen(vm)
-                            MainTab.NEWS -> NewsScreen(vm)
-                            MainTab.COURSE -> CourseScreen(vm)
-                            MainTab.WEIJIAN -> WeijianScreen(vm)
+                        val ch = when (cur) {
+                            MainTab.TODAY -> "01"
+                            MainTab.CALENDAR -> "02"
+                            MainTab.FOCUS -> "03"
+                            MainTab.NEWS -> "04"
+                            MainTab.COURSE -> "05"
+                            MainTab.WEIJIAN -> "06"
+                            MainTab.JWGL -> "07"
                         }
-                    }
+                        // 每页自带不透明主题背景，彻底消除切屏叠影与连点卡屏
+                        Box(modifier = Modifier.fillMaxSize().background(mu.paper)) {
+                            MuPageBackground(chapterNumber = ch)
+                            when (cur) {
+                                MainTab.TODAY -> TodayScreen(vm)
+                                MainTab.CALENDAR -> CalendarScreen(vm)
+                                MainTab.FOCUS -> FocusScreen(vm)
+                                MainTab.NEWS -> NewsScreen(vm)
+                                MainTab.COURSE -> CourseScreen(vm)
+                                MainTab.WEIJIAN -> WeijianScreen(vm)
+                                MainTab.JWGL -> JwglScreen(vm)
+                            }
+                        }
                 }
             }
         }
@@ -871,6 +874,7 @@ private fun MuBottomBar(
                     MainTab.NEWS -> Icons.Rounded.Newspaper
                     MainTab.COURSE -> Icons.AutoMirrored.Rounded.MenuBook
                     MainTab.WEIJIAN -> Icons.Rounded.Restaurant
+                    MainTab.JWGL -> Icons.Rounded.School
                 }
                 val badgeCount = when (t) {
                     MainTab.TODAY -> pendingCount
@@ -1087,8 +1091,8 @@ private fun MuBottomBar(
                         Text(
                             text = t.label,
                             color = itemContentColor,
-                            fontSize = 10.sp,
-                            lineHeight = 12.sp,
+                            fontSize = 9.5.sp,
+                            lineHeight = 11.5.sp,
                             maxLines = 1,
                             softWrap = false,
                             fontWeight = if (isOn) FontWeight.Black else FontWeight.Bold

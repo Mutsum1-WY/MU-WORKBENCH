@@ -24,6 +24,7 @@ import com.mu.workbench.data.*
 import com.mu.workbench.domain.AppMetrics
 import com.mu.workbench.domain.AppUpdater
 import com.mu.workbench.domain.ByrDocsClient
+import com.mu.workbench.domain.JwglClient
 import com.mu.workbench.domain.NativeClients
 import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
@@ -55,8 +56,30 @@ enum class MainTab(val index: Int, val label: String) {
     FOCUS(2, "专注"),
     NEWS(3, "资讯"),
     COURSE(4, "课程"),
-    WEIJIAN(5, "味鉴")
+    WEIJIAN(5, "味鉴"),
+    JWGL(6, "微教务")
 }
+
+enum class JwglSub(val index: Int, val label: String) {
+    EXAM(0, "考试安排"),
+    GRADE(1, "成绩查询"),
+    SELECT(2, "课程退补选")
+}
+
+@androidx.compose.runtime.Immutable
+data class JwglUiState(
+    val subTab: JwglSub = JwglSub.EXAM,
+    val loading: Boolean = false,
+    val actionBusy: Boolean = false,
+    val roundStatusMsg: String = "",
+    val activeRoundId: String? = null,
+    val roundDroppable: List<JwSelectedCourse> = emptyList(),
+    val roundCandidates: List<JwCandidateCourse> = emptyList(),
+    val candidateCategory: String = "xx",
+    val candidateQuery: String = "",
+    val gradeSearch: String = "",
+    val courseAttrFilter: String = ""
+)
 
 @androidx.compose.runtime.Immutable
 data class WeijianUiState(
@@ -219,6 +242,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     private val _weijian = MutableStateFlow(WeijianUiState())
     val weijian: StateFlow<WeijianUiState> = _weijian.asStateFlow()
     private var weijianSearchJob: Job? = null
+
+    private val _jwglUi = MutableStateFlow(JwglUiState())
+    val jwglUi: StateFlow<JwglUiState> = _jwglUi.asStateFlow()
 
     private val _nowTime = MutableStateFlow(LocalTime.now())
     val nowTime: StateFlow<LocalTime> = _nowTime.asStateFlow()
@@ -440,6 +466,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
             else -> 0
         }
         _tab.value = target
+        if (target == MainTab.JWGL && _state.value.jwgl.lastSync == 0L && _state.value.timetable.user.isNotBlank() && _state.value.timetable.pwd.isNotBlank()) {
+            syncJwglAll(force = false)
+        }
     }
 
     fun selectFocusSub(sub: FocusSub) {
@@ -2024,5 +2053,370 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openWeijianWeb(foodId: Int? = null) {
         openExternalUrl(WeijianClient.webUrl(foodId))
+    }
+
+    /* ---------------- 微教务（考试安排 · 成绩查询 · 课程退补选） ---------------- */
+
+    fun selectJwglSub(sub: JwglSub) {
+        _jwglUi.update { it.copy(subTab = sub) }
+    }
+
+    fun setJwglGradeSearch(q: String) {
+        _jwglUi.update { it.copy(gradeSearch = q) }
+    }
+
+    fun setJwglCourseAttrFilter(attr: String) {
+        _jwglUi.update { it.copy(courseAttrFilter = attr) }
+    }
+
+    fun openJwglPortalWeb() {
+        openExternalUrl("https://jwgl.bupt.edu.cn/jsxsd/")
+    }
+
+    fun bindAndSyncJwgl(user: String, pwd: String) {
+        val u = user.trim()
+        if (u.isEmpty() || pwd.isEmpty()) {
+            toast("请填写教务系统账号和密码")
+            return
+        }
+        updateState { s ->
+            s.copy(timetable = s.timetable.copy(user = u, pwd = pwd, lastError = ""))
+        }
+        syncJwglAll(force = true)
+    }
+
+    fun syncJwglAll(force: Boolean = false) {
+        val tt = _state.value.timetable
+        if (tt.user.isBlank() || tt.pwd.isBlank()) {
+            if (force) toast("请先绑定教务系统账号与密码")
+            return
+        }
+        if (_jwglUi.value.loading) return
+        viewModelScope.launch {
+            _jwglUi.update { it.copy(loading = true) }
+            try {
+                val cur = _state.value.jwgl
+                val res = withContext(Dispatchers.IO) {
+                    JwglClient.syncAll(
+                        user = tt.user,
+                        pwd = tt.pwd,
+                        examTerm = cur.selectedExamTerm,
+                        examType = cur.selectedExamType,
+                        gradeTerm = cur.selectedGradeTerm,
+                        gradeMode = cur.gradeShowMode,
+                        courseTerm = cur.selectedCourseTerm
+                    )
+                }
+                updateState { s ->
+                    s.copy(
+                        jwgl = s.jwgl.copy(
+                            profile = res.profile,
+                            terms = res.terms,
+                            selectedExamTerm = res.examTerm,
+                            exams = res.exams,
+                            selectedGradeTerm = res.gradeTerm,
+                            grades = res.grades,
+                            selectedCourseTerm = res.courseTerm,
+                            selectedCourses = res.selectedCourses,
+                            rounds = res.rounds,
+                            lastSync = System.currentTimeMillis(),
+                            lastError = ""
+                        )
+                    )
+                }
+                _jwglUi.update { it.copy(loading = false, roundStatusMsg = res.roundStatusMsg) }
+                if (force) {
+                    toast("微教务已同步：${res.exams.size} 场考试 · ${res.selectedCourses.size} 门已选课")
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                val msg = e.message ?: "微教务同步失败"
+                updateState { s -> s.copy(jwgl = s.jwgl.copy(lastError = msg)) }
+                _jwglUi.update { it.copy(loading = false) }
+                if (force) toast(msg)
+            }
+        }
+    }
+
+    fun refreshJwglExams(term: String, examType: String) {
+        val tt = _state.value.timetable
+        if (tt.user.isBlank() || tt.pwd.isBlank()) {
+            toast("请先绑定教务账号")
+            return
+        }
+        viewModelScope.launch {
+            _jwglUi.update { it.copy(loading = true) }
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val s = JwglClient.Session()
+                    s.login(tt.user, tt.pwd)
+                    JwglClient.fetchExams(s, term, examType)
+                }
+                updateState { s ->
+                    s.copy(
+                        jwgl = s.jwgl.copy(
+                            terms = (res.terms + s.jwgl.terms).distinct(),
+                            selectedExamTerm = res.selectedTerm,
+                            selectedExamType = examType,
+                            exams = res.items,
+                            lastError = ""
+                        )
+                    )
+                }
+                _jwglUi.update { it.copy(loading = false) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _jwglUi.update { it.copy(loading = false) }
+                toast("考试查询失败：${e.message}")
+            }
+        }
+    }
+
+    fun refreshJwglGrades(term: String, showMode: String) {
+        val tt = _state.value.timetable
+        if (tt.user.isBlank() || tt.pwd.isBlank()) {
+            toast("请先绑定教务账号")
+            return
+        }
+        viewModelScope.launch {
+            _jwglUi.update { it.copy(loading = true) }
+            try {
+                val res = withContext(Dispatchers.IO) {
+                    val s = JwglClient.Session()
+                    s.login(tt.user, tt.pwd)
+                    JwglClient.fetchGrades(s, term, showMode)
+                }
+                updateState { s ->
+                    s.copy(
+                        jwgl = s.jwgl.copy(
+                            terms = (res.terms + s.jwgl.terms).distinct(),
+                            selectedGradeTerm = term,
+                            gradeShowMode = showMode,
+                            grades = res.items,
+                            lastError = ""
+                        )
+                    )
+                }
+                _jwglUi.update { it.copy(loading = false) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _jwglUi.update { it.copy(loading = false) }
+                toast("成绩查询失败：${e.message}")
+            }
+        }
+    }
+
+    fun refreshJwglSelection(term: String) {
+        val tt = _state.value.timetable
+        if (tt.user.isBlank() || tt.pwd.isBlank()) {
+            toast("请先绑定教务账号")
+            return
+        }
+        viewModelScope.launch {
+            _jwglUi.update { it.copy(loading = true) }
+            try {
+                val (sc, rd) = withContext(Dispatchers.IO) {
+                    val s = JwglClient.Session()
+                    s.login(tt.user, tt.pwd)
+                    JwglClient.fetchSelectedCourses(s, term) to JwglClient.fetchSelectRounds(s)
+                }
+                updateState { s ->
+                    s.copy(
+                        jwgl = s.jwgl.copy(
+                            terms = (sc.terms + s.jwgl.terms).distinct(),
+                            selectedCourseTerm = sc.selectedTerm,
+                            selectedCourses = sc.items,
+                            rounds = rd.rounds,
+                            lastError = ""
+                        )
+                    )
+                }
+                _jwglUi.update { it.copy(loading = false, roundStatusMsg = rd.statusMsg) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _jwglUi.update { it.copy(loading = false) }
+                toast("选课数据刷新失败：${e.message}")
+            }
+        }
+    }
+
+    fun enterJwglRound(round: JwSelectRound) {
+        val tt = _state.value.timetable
+        if (tt.user.isBlank() || tt.pwd.isBlank()) {
+            toast("请先绑定教务账号")
+            return
+        }
+        viewModelScope.launch {
+            _jwglUi.update { it.copy(actionBusy = true) }
+            try {
+                val list = withContext(Dispatchers.IO) {
+                    val s = JwglClient.Session()
+                    s.login(tt.user, tt.pwd)
+                    JwglClient.enterRoundAndFetchDroppable(s, round.id)
+                }
+                _jwglUi.update {
+                    it.copy(
+                        actionBusy = false,
+                        activeRoundId = round.id,
+                        roundDroppable = list
+                    )
+                }
+                toast("已进入「${round.name}」")
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _jwglUi.update { it.copy(actionBusy = false) }
+                toast("进入选课轮次失败：${e.message}")
+            }
+        }
+    }
+
+    fun exitJwglRound() {
+        _jwglUi.update {
+            it.copy(activeRoundId = null, roundDroppable = emptyList(), roundCandidates = emptyList())
+        }
+    }
+
+    fun searchJwglCandidates(categoryKey: String, keyword: String) {
+        val roundId = _jwglUi.value.activeRoundId ?: return
+        val tt = _state.value.timetable
+        viewModelScope.launch {
+            _jwglUi.update { it.copy(actionBusy = true, candidateCategory = categoryKey, candidateQuery = keyword) }
+            try {
+                val list = withContext(Dispatchers.IO) {
+                    val s = JwglClient.Session()
+                    s.login(tt.user, tt.pwd)
+                    JwglClient.searchCandidateCourses(s, roundId, categoryKey, keyword)
+                }
+                _jwglUi.update { it.copy(actionBusy = false, roundCandidates = list) }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (e: Throwable) {
+                _jwglUi.update { it.copy(actionBusy = false) }
+                toast("检索可选课程失败：${e.message}")
+            }
+        }
+    }
+
+    fun confirmDropJwglCourse(course: JwSelectedCourse) {
+        val roundId = _jwglUi.value.activeRoundId ?: return
+        if (course.jx0404id.isEmpty()) {
+            toast("该课程缺少退选编号，请前往教务网页操作")
+            return
+        }
+        askConfirm(
+            title = "确认退选课程？",
+            msg = "确定要退选「${course.courseName}」（${course.courseCode}，${course.credit} 学分）吗？退选后名额可能被他人抢占。",
+            confirmLabel = "确认退选",
+            isDanger = true
+        ) {
+            val tt = _state.value.timetable
+            viewModelScope.launch {
+                _jwglUi.update { it.copy(actionBusy = true) }
+                try {
+                    val (ok, msg) = withContext(Dispatchers.IO) {
+                        val s = JwglClient.Session()
+                        s.login(tt.user, tt.pwd)
+                        JwglClient.dropCourse(s, roundId, course.jx0404id)
+                    }
+                    toast(msg)
+                    if (ok) {
+                        val refreshed = withContext(Dispatchers.IO) {
+                            val s = JwglClient.Session()
+                            s.login(tt.user, tt.pwd)
+                            JwglClient.enterRoundAndFetchDroppable(s, roundId)
+                        }
+                        _jwglUi.update { it.copy(actionBusy = false, roundDroppable = refreshed) }
+                    } else {
+                        _jwglUi.update { it.copy(actionBusy = false) }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Throwable) {
+                    _jwglUi.update { it.copy(actionBusy = false) }
+                    toast("退选异常：${e.message}")
+                }
+            }
+        }
+    }
+
+    fun confirmAddJwglCourse(course: JwCandidateCourse) {
+        val roundId = _jwglUi.value.activeRoundId ?: return
+        askConfirm(
+            title = "确认补选课程？",
+            msg = "确定要选修「${course.courseName}」（${course.teacher} · ${course.timeText}）吗？",
+            confirmLabel = "确认选课",
+            isDanger = false
+        ) {
+            val tt = _state.value.timetable
+            viewModelScope.launch {
+                _jwglUi.update { it.copy(actionBusy = true) }
+                try {
+                    val (ok, msg) = withContext(Dispatchers.IO) {
+                        val s = JwglClient.Session()
+                        s.login(tt.user, tt.pwd)
+                        JwglClient.addCourse(s, roundId, course.categoryKey, course.jx0404id)
+                    }
+                    toast(msg)
+                    if (ok) {
+                        val refreshed = withContext(Dispatchers.IO) {
+                            val s = JwglClient.Session()
+                            s.login(tt.user, tt.pwd)
+                            JwglClient.enterRoundAndFetchDroppable(s, roundId)
+                        }
+                        _jwglUi.update { it.copy(actionBusy = false, roundDroppable = refreshed) }
+                    } else {
+                        _jwglUi.update { it.copy(actionBusy = false) }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (e: Throwable) {
+                    _jwglUi.update { it.copy(actionBusy = false) }
+                    toast("选课异常：${e.message}")
+                }
+            }
+        }
+    }
+
+    fun addExamToTodo(exam: JwExamItem) {
+        if (exam.startDate.isEmpty()) {
+            toast("该考试暂无具体日期，无法加入定时待办")
+            return
+        }
+        val todoTitle = "考试：${exam.courseName}"
+        val already = _state.value.todos.any { it.title == todoTitle && it.date == exam.startDate }
+        if (already) {
+            toast("「$todoTitle」已在当日待办中")
+            return
+        }
+        val remind = if (exam.startTime.isNotEmpty()) {
+            try {
+                LocalTime.parse(exam.startTime).minusMinutes(30).toString().take(5)
+            } catch (_: Throwable) {
+                "08:00"
+            }
+        } else ""
+        val noteParts = listOfNotNull(
+            exam.timeText.takeIf { it.isNotEmpty() },
+            exam.room.takeIf { it.isNotEmpty() }?.let { "考场：$it" },
+            exam.seatNo.takeIf { it.isNotEmpty() }?.let { "座位号：$it" },
+            exam.campus.takeIf { it.isNotEmpty() }
+        )
+        saveTodo(
+            TodoItem(
+                id = "",
+                title = todoTitle,
+                type = TodoType.ONCE,
+                date = exam.startDate,
+                priority = TodoPriority.HIGH,
+                tag = "考试",
+                remindTime = remind,
+                note = noteParts.joinToString(" · ")
+            )
+        )
     }
 }
