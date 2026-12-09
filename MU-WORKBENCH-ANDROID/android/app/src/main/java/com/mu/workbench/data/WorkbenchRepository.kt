@@ -114,6 +114,20 @@ class WorkbenchRepository(private val ctx: Context) {
                         subs += SubStep(s.optString("id", "s$j"), s.optString("text"), s.optBoolean("done", false))
                     }
                 }
+                val subDoneDates = LinkedHashMap<String, Set<String>>()
+                t.optJSONObject("subDoneDates")?.let { obj ->
+                    val dks = obj.keys()
+                    while (dks.hasNext()) {
+                        val dk = dks.next()
+                        val sArr = obj.optJSONArray(dk) ?: continue
+                        val set = mutableSetOf<String>()
+                        for (j in 0 until sArr.length()) {
+                            val sid = sArr.optString(j)
+                            if (sid.isNotEmpty()) set += sid
+                        }
+                        if (set.isNotEmpty()) subDoneDates[dk] = set
+                    }
+                }
                 val doneDates = mutableSetOf<String>()
                 t.optJSONObject("doneDates")?.let { obj ->
                     val keys = obj.keys()
@@ -124,6 +138,7 @@ class WorkbenchRepository(private val ctx: Context) {
                 } ?: t.optJSONArray("doneDates")?.let { a ->
                     for (j in 0 until a.length()) doneDates += a.optString(j)
                 }
+                val created = t.optLong("createdAt", System.currentTimeMillis())
                 todos += TodoItem(
                     id = t.optString("id", "t_$i"),
                     title = t.optString("title", "未命名待办"),
@@ -137,9 +152,13 @@ class WorkbenchRepository(private val ctx: Context) {
                     remindTime = t.optString("remindTime"),
                     note = t.optString("note"),
                     subSteps = subs,
+                    subDoneDates = subDoneDates,
                     doneDates = doneDates,
                     postponedUntil = t.optString("postponedUntil"),
-                    createdAt = t.optLong("createdAt", System.currentTimeMillis())
+                    starred = t.optBoolean("starred", false),
+                    sortOrder = t.optInt("sortOrder", i),
+                    createdAt = created,
+                    updatedAt = t.optLong("updatedAt", created)
                 )
             }
         }
@@ -167,6 +186,13 @@ class WorkbenchRepository(private val ctx: Context) {
         }
 
         val so = o.optJSONObject("settings") ?: JSONObject()
+        val customTags = mutableListOf<String>()
+        so.optJSONArray("customTags")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val tg = arr.optString(i).trim()
+                if (tg.isNotEmpty()) customTags += tg
+            }
+        }
         val settings = SettingsState(
             theme = ThemeStyle.fromKey(so.optString("theme", "p5r")),
             accent = AccentStyle.fromKey(so.optString("accent", "blue")),
@@ -184,7 +210,9 @@ class WorkbenchRepository(private val ctx: Context) {
             courseMajor = so.optString("courseMajor", "se"),
             kExam = so.optDouble("kExam", 1.25),
             kDiff = so.optDouble("kDiff", 1.0),
-            kOut = so.optDouble("kOut", 0.15)
+            kOut = so.optDouble("kOut", 0.15),
+            customTags = customTags.distinct(),
+            todoSortMode = TodoSortMode.fromKey(so.optString("todoSortMode", "smart"))
         )
 
         val hManual = LinkedHashMap<String, HolidayEntry>()
@@ -655,6 +683,26 @@ class WorkbenchRepository(private val ctx: Context) {
             }
         }
 
+        val csObj = o.optJSONObject("cloudSync") ?: JSONObject()
+        val cloudSync = CloudSyncConfig(
+            enabled = csObj.optBoolean("enabled", false),
+            serverUrl = csObj.optString("serverUrl").ifEmpty { "https://59.110.42.2/api/workbench/sync" },
+            passphrase = csObj.optString("passphrase"),
+            autoSync = csObj.optBoolean("autoSync", true),
+            deviceId = csObj.optString("deviceId"),
+            lastRevision = csObj.optInt("lastRevision", 0),
+            lastSyncAt = csObj.optLong("lastSyncAt", 0L),
+            lastError = csObj.optString("lastError")
+        )
+        val deletedTodoIds = LinkedHashMap<String, Long>()
+        o.optJSONObject("deletedTodoIds")?.let { dobj ->
+            val ks = dobj.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                deletedTodoIds[k] = dobj.optLong(k, 0L)
+            }
+        }
+
         return WorkbenchState(
             todos = todos,
             projects = projects,
@@ -690,7 +738,9 @@ class WorkbenchRepository(private val ctx: Context) {
                 rounds = jwRounds,
                 lastSync = jwglObj.optLong("lastSync", 0L),
                 lastError = jwglObj.optString("lastError")
-            )
+            ),
+            cloudSync = cloudSync,
+            deletedTodoIds = deletedTodoIds
         )
     }
 
@@ -717,9 +767,15 @@ class WorkbenchRepository(private val ctx: Context) {
                             })
                         }
                     })
+                    put("subDoneDates", JSONObject().apply {
+                        t.subDoneDates.forEach { (dk, sids) -> put(dk, JSONArray(sids.toList())) }
+                    })
                     put("doneDates", JSONObject().apply { t.doneDates.forEach { put(it, true) } })
                     put("postponedUntil", t.postponedUntil)
+                    put("starred", t.starred)
+                    put("sortOrder", t.sortOrder)
                     put("createdAt", t.createdAt)
+                    put("updatedAt", t.updatedAt)
                 })
             }
         })
@@ -756,6 +812,8 @@ class WorkbenchRepository(private val ctx: Context) {
             put("kExam", s.settings.kExam)
             put("kDiff", s.settings.kDiff)
             put("kOut", s.settings.kOut)
+            put("customTags", JSONArray(s.settings.customTags))
+            put("todoSortMode", s.settings.todoSortMode.key)
         })
         root.put("holidayManual", JSONObject().apply {
             s.holidayManual.forEach { (k, v) ->
@@ -1075,6 +1133,128 @@ class WorkbenchRepository(private val ctx: Context) {
             put("lastSync", s.jwgl.lastSync)
             put("lastError", s.jwgl.lastError)
         })
+        root.put("cloudSync", JSONObject().apply {
+            put("enabled", s.cloudSync.enabled)
+            put("serverUrl", s.cloudSync.serverUrl)
+            put("passphrase", s.cloudSync.passphrase)
+            put("autoSync", s.cloudSync.autoSync)
+            put("deviceId", s.cloudSync.deviceId)
+            put("lastRevision", s.cloudSync.lastRevision)
+            put("lastSyncAt", s.cloudSync.lastSyncAt)
+            put("lastError", s.cloudSync.lastError)
+        })
+        root.put("deletedTodoIds", JSONObject().apply {
+            s.deletedTodoIds.forEach { (id, ts) -> put(id, ts) }
+        })
         return root
+    }
+
+    /** 构造云端同步载荷：只上传用户数据（待办/项目/节假日/综测/加分/偏好），绝不上传学校账号密码与 Cookie */
+    fun toSyncPayloadJson(s: WorkbenchState): JSONObject {
+        val full = toJson(s)
+        return JSONObject().apply {
+            put("todos", full.optJSONArray("todos") ?: JSONArray())
+            put("deletedTodoIds", full.optJSONObject("deletedTodoIds") ?: JSONObject())
+            put("projects", full.optJSONArray("projects") ?: JSONArray())
+            put("holidayManual", full.optJSONObject("holidayManual") ?: JSONObject())
+            put("todayPomos", s.todayPomos)
+            put("todayPomoDate", s.todayPomoDate)
+            put("ucloudDone", JSONArray(s.ucloud.done.toList()))
+            put("bonus", full.optJSONObject("bonus") ?: JSONObject())
+            put("zz", full.optJSONObject("zz") ?: JSONObject())
+            put("settings", JSONObject().apply {
+                put("theme", s.settings.theme.key)
+                put("accent", s.settings.accent.key)
+                put("focus", s.settings.focusMinutes)
+                put("brk", s.settings.breakMinutes)
+                put("customTags", JSONArray(s.settings.customTags))
+                put("todoSortMode", s.settings.todoSortMode.key)
+            })
+        }
+    }
+
+    /** 智能双向合并云端快照到本地状态：按 id + updatedAt + deletedTodoIds 墓碑无冲突合并，保留本地学校凭据与缓存 */
+    fun mergeFromSyncPayload(local: WorkbenchState, remoteObj: JSONObject, overwriteLocal: Boolean = false): WorkbenchState {
+        val remoteState = fromJson(remoteObj)
+        if (overwriteLocal) {
+            val remoteUcDone = mutableSetOf<String>()
+            remoteObj.optJSONArray("ucloudDone")?.let { arr ->
+                for (i in 0 until arr.length()) remoteUcDone += arr.optString(i)
+            }
+            return local.copy(
+                todos = remoteState.todos,
+                deletedTodoIds = remoteState.deletedTodoIds,
+                projects = remoteState.projects.ifEmpty { local.projects },
+                holidayManual = remoteState.holidayManual,
+                todayPomos = remoteState.todayPomos,
+                todayPomoDate = remoteState.todayPomoDate,
+                ucloud = local.ucloud.copy(done = remoteUcDone.ifEmpty { local.ucloud.done }),
+                bonus = remoteState.bonus,
+                zz = remoteState.zz,
+                settings = local.settings.copy(
+                    customTags = (local.settings.customTags + remoteState.settings.customTags).distinct(),
+                    todoSortMode = remoteState.settings.todoSortMode
+                )
+            )
+        }
+
+        val mergedDeleted = LinkedHashMap<String, Long>(local.deletedTodoIds)
+        remoteState.deletedTodoIds.forEach { (id, ts) ->
+            mergedDeleted[id] = maxOf(mergedDeleted[id] ?: 0L, ts)
+        }
+        val localById = local.todos.associateBy { it.id }
+        val remoteById = remoteState.todos.associateBy { it.id }
+        val allIds = (localById.keys + remoteById.keys).distinct()
+        val mergedTodos = mutableListOf<TodoItem>()
+        for (id in allIds) {
+            val l = localById[id]
+            val r = remoteById[id]
+            val delAt = mergedDeleted[id] ?: 0L
+            val winner = when {
+                l != null && r != null -> {
+                    val base = if (r.updatedAt > l.updatedAt) r else l
+                    // 合并双端的 doneDates 与 subDoneDates，避免不同设备同时勾选丢记录
+                    val mergedSubDone = LinkedHashMap<String, Set<String>>(l.subDoneDates)
+                    r.subDoneDates.forEach { (dk, sids) ->
+                        mergedSubDone[dk] = (mergedSubDone[dk] ?: emptySet()) + sids
+                    }
+                    base.copy(
+                        doneDates = l.doneDates + r.doneDates,
+                        subDoneDates = mergedSubDone
+                    )
+                }
+                l != null -> l
+                else -> r!!
+            }
+            if (delAt <= winner.updatedAt) {
+                mergedTodos += winner
+            }
+        }
+        // 清理 90 天前的墓碑
+        val tombCutoff = System.currentTimeMillis() - 90L * 86_400_000L
+        mergedDeleted.entries.removeAll { it.value < tombCutoff }
+
+        val mergedProjects = (local.projects.associateBy { it.id } + remoteState.projects.associateBy { it.id }).values.toList()
+        val mergedHolidays = LinkedHashMap<String, HolidayEntry>(remoteState.holidayManual).apply { putAll(local.holidayManual) }
+        val remoteUcDone = mutableSetOf<String>()
+        remoteObj.optJSONArray("ucloudDone")?.let { arr ->
+            for (i in 0 until arr.length()) remoteUcDone += arr.optString(i)
+        }
+        val mergedPomos = when {
+            remoteState.todayPomoDate > local.todayPomoDate -> remoteState.todayPomos to remoteState.todayPomoDate
+            remoteState.todayPomoDate == local.todayPomoDate -> maxOf(local.todayPomos, remoteState.todayPomos) to local.todayPomoDate
+            else -> local.todayPomos to local.todayPomoDate
+        }
+        val mergedTags = (local.settings.customTags + remoteState.settings.customTags).distinct()
+        return local.copy(
+            todos = mergedTodos,
+            deletedTodoIds = mergedDeleted,
+            projects = mergedProjects,
+            holidayManual = mergedHolidays,
+            todayPomos = mergedPomos.first,
+            todayPomoDate = mergedPomos.second,
+            ucloud = local.ucloud.copy(done = local.ucloud.done + remoteUcDone),
+            settings = local.settings.copy(customTags = mergedTags)
+        )
     }
 }

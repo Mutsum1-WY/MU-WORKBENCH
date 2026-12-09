@@ -22,7 +22,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -914,8 +918,13 @@ fun TodoCardRow(
     isDone: Boolean,
     overdueDays: Long,
     index: Int = 0,
+    dateKey: String = com.mu.workbench.domain.TodoEngine.todayKey(),
+    showReorder: Boolean = false,
     onToggleDone: () -> Unit,
     onToggleSubStep: (String) -> Unit,
+    onToggleStar: (() -> Unit)? = null,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
     onEdit: () -> Unit,
     onPostpone: () -> Unit,
     onDelete: () -> Unit
@@ -1111,6 +1120,7 @@ fun TodoCardRow(
                             Spacer(Modifier.height(6.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 todo.subSteps.forEach { st ->
+                                    val stDone = com.mu.workbench.domain.TodoEngine.isSubStepDoneOnDate(todo, st, dateKey)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.clickable { onToggleSubStep(st.id) }
@@ -1119,35 +1129,59 @@ fun TodoCardRow(
                                             modifier = Modifier
                                                 .size(14.dp)
                                                 .clip(RoundedCornerShape(if (mu.skin == UiSkin.P5R) 0.dp else 3.dp))
-                                                .background(if (st.done) mu.accent else Color.Transparent)
-                                                .border(1.2.dp, if (st.done) mu.accent else mu.ink3, RoundedCornerShape(if (mu.skin == UiSkin.P5R) 0.dp else 3.dp)),
+                                                .background(if (stDone) mu.accent else Color.Transparent)
+                                                .border(1.2.dp, if (stDone) mu.accent else mu.ink3, RoundedCornerShape(if (mu.skin == UiSkin.P5R) 0.dp else 3.dp)),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            if (st.done) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(10.dp))
+                                            if (stDone) Icon(Icons.Rounded.Check, null, tint = Color.White, modifier = Modifier.size(10.dp))
                                         }
                                         Spacer(Modifier.width(6.dp))
                                         Text(
                                             st.text,
                                             fontSize = 12.sp,
-                                            color = if (st.done) mu.ink3 else mu.ink2,
-                                            textDecoration = if (st.done) TextDecoration.LineThrough else TextDecoration.None
+                                            color = if (stDone) mu.ink3 else mu.ink2,
+                                            textDecoration = if (stDone) TextDecoration.LineThrough else TextDecoration.None
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                    if (!isDone) {
-                        val postponeSrc = remember { MutableInteractionSource() }
-                        TextButton(
-                            onClick = onPostpone,
-                            interactionSource = postponeSrc,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            modifier = Modifier
-                                .height(28.dp)
-                                .muPressTransform(postponeSrc)
-                        ) {
-                            Text("明天", fontSize = 11.sp, color = mu.accentInk, fontWeight = FontWeight.Bold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (showReorder && !isDone) {
+                            if (onMoveUp != null) {
+                                IconButton(onClick = onMoveUp, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.KeyboardArrowUp, contentDescription = "上移", tint = mu.ink2, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                            if (onMoveDown != null) {
+                                IconButton(onClick = onMoveDown, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "下移", tint = mu.ink2, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                        if (onToggleStar != null) {
+                            IconButton(onClick = onToggleStar, modifier = Modifier.size(30.dp)) {
+                                Icon(
+                                    imageVector = if (todo.starred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                    contentDescription = if (todo.starred) "取消重要" else "标为重要",
+                                    tint = if (todo.starred) Color(0xFFFFB020) else mu.ink3.copy(alpha = 0.65f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (!isDone && !showReorder) {
+                            val postponeSrc = remember { MutableInteractionSource() }
+                            TextButton(
+                                onClick = onPostpone,
+                                interactionSource = postponeSrc,
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier
+                                    .height(28.dp)
+                                    .muPressTransform(postponeSrc)
+                            ) {
+                                Text("明天", fontSize = 11.sp, color = mu.accentInk, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

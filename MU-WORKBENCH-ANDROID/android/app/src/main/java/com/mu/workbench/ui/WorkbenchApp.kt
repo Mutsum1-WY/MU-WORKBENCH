@@ -71,8 +71,20 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 @Composable
-fun WorkbenchApp(vm: WorkbenchViewModel = viewModel()) {
+fun WorkbenchApp(
+    vm: WorkbenchViewModel = viewModel(),
+    launchAction: com.mu.workbench.MainActivity.PendingLaunchAction? = null,
+    onConsumeLaunchAction: () -> Unit = {}
+) {
     val state by vm.state.collectAsState()
+
+    LaunchedEffect(launchAction?.seq) {
+        if (launchAction != null && launchAction.openNewTodo) {
+            vm.selectTab(MainTab.TODAY)
+            vm.openNewTodo(presetTitle = launchAction.presetTitle)
+            onConsumeLaunchAction()
+        }
+    }
 
     MuWorkbenchTheme(style = state.settings.theme, accent = state.settings.accent) {
         WorkbenchShell(vm)
@@ -329,6 +341,8 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
         if (showTodoEditor && editingTodo != null) {
             TodoEditorSheet(
                 initial = editingTodo!!,
+                availableTags = TodoEngine.allTags(state),
+                onAddCustomTag = { vm.addCustomTag(it) },
                 onDismiss = { vm.closeTodoEditor() },
                 onSave = { vm.saveTodo(it) },
                 onDelete = if (editingTodo!!.id.isNotEmpty()) {

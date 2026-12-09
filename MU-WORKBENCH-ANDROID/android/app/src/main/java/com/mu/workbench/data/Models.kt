@@ -87,6 +87,17 @@ enum class TodoPriority(val key: String, val label: String, val colorHex: Long) 
     }
 }
 
+enum class TodoSortMode(val key: String, val label: String) {
+    SMART("smart", "智能排序"),
+    MANUAL("manual", "手动顺序"),
+    PRIORITY("priority", "按优先级"),
+    TIME("time", "按提醒时间");
+
+    companion object {
+        fun fromKey(k: String?): TodoSortMode = entries.firstOrNull { it.key == k } ?: SMART
+    }
+}
+
 @Immutable
 data class SubStep(
     val id: String,
@@ -108,9 +119,13 @@ data class TodoItem(
     val remindTime: String = "",            // HH:mm
     val note: String = "",
     val subSteps: List<SubStep> = emptyList(),
+    val subDoneDates: Map<String, Set<String>> = emptyMap(), // dateKey -> completed subStep ids (for recurring)
     val doneDates: Set<String> = emptySet(),
     val postponedUntil: String = "",        // YYYY-MM-DD
-    val createdAt: Long = System.currentTimeMillis()
+    val starred: Boolean = false,
+    val sortOrder: Int = 0,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Immutable
@@ -527,7 +542,21 @@ data class SettingsState(
     val courseMajor: String = "se",
     val kExam: Double = 1.25,
     val kDiff: Double = 1.0,
-    val kOut: Double = 0.15
+    val kOut: Double = 0.15,
+    val customTags: List<String> = emptyList(),
+    val todoSortMode: TodoSortMode = TodoSortMode.SMART
+)
+
+@Immutable
+data class CloudSyncConfig(
+    val enabled: Boolean = false,
+    val serverUrl: String = "https://59.110.42.2/api/workbench/sync",
+    val passphrase: String = "",
+    val autoSync: Boolean = true,
+    val deviceId: String = "",
+    val lastRevision: Int = 0,
+    val lastSyncAt: Long = 0L,
+    val lastError: String = ""
 )
 
 @Immutable
@@ -652,5 +681,7 @@ data class WorkbenchState(
     val hw: HwArchiveState = HwArchiveState(),
     val bonus: BonusState = BonusState(),
     val zz: ZzState = ZzState(),
-    val jwgl: JwglCacheState = JwglCacheState()
+    val jwgl: JwglCacheState = JwglCacheState(),
+    val cloudSync: CloudSyncConfig = CloudSyncConfig(),
+    val deletedTodoIds: Map<String, Long> = emptyMap()
 )

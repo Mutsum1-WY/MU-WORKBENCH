@@ -24,11 +24,13 @@ import com.mu.workbench.data.*
 import com.mu.workbench.domain.AppMetrics
 import com.mu.workbench.domain.AppUpdater
 import com.mu.workbench.domain.ByrDocsClient
+import com.mu.workbench.domain.CloudSyncClient
 import com.mu.workbench.domain.JwglClient
 import com.mu.workbench.domain.NativeClients
 import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
 import com.mu.workbench.domain.WeijianClient
+import com.mu.workbench.widget.TodoWidgetProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -313,6 +315,10 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     private var lastAutoCheckAttemptMs = 0L
     private val saveChannel = Channel<WorkbenchState>(Channel.CONFLATED)
     private var alarmJob: Job? = null
+    private var cloudAutoSyncJob: Job? = null
+    private val _cloudSyncBusy = MutableStateFlow(false)
+    val cloudSyncBusy: StateFlow<Boolean> = _cloudSyncBusy.asStateFlow()
+    private var lastLoadedDiskMs: Long = System.currentTimeMillis()
     private var isForeground = true
 
     init {
@@ -330,6 +336,11 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                     latest = saveChannel.tryReceive().getOrNull() ?: break
                 }
                 repo.save(latest)
+                lastLoadedDiskMs = System.currentTimeMillis()
+                TodoWidgetProvider.requestUpdate(ctx)
+                if (latest.cloudSync.enabled && latest.cloudSync.autoSync && latest.cloudSync.passphrase.trim().length >= 4) {
+                    scheduleDebouncedCloudSync()
+                }
             }
         }
 
@@ -515,14 +526,49 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ---------------- 待办 CRUD 与滑动操作 ---------------- */
 
-    fun openNewTodo(presetDate: String = TodoEngine.todayKey()) {
+    fun openNewTodo(presetDate: String = TodoEngine.todayKey(), presetTitle: String = "") {
         _editingTodo.value = TodoItem(
             id = "",
-            title = "",
+            title = presetTitle,
             type = TodoType.ONCE,
             date = presetDate
         )
         _showTodoEditor.value = true
+    }
+
+    fun quickAddTodo(rawInput: String) {
+        val clean = rawInput.trim()
+        if (clean.isEmpty()) return
+        val parsed = TodoEngine.parseQuickAdd(clean)
+        val id = "t_${UUID.randomUUID().toString().take(8)}"
+        val nowMs = System.currentTimeMillis()
+        val minOrder = (_state.value.todos.minOfOrNull { it.sortOrder } ?: 0) - 1
+        val item = TodoItem(
+            id = id,
+            title = parsed.title,
+            type = parsed.type,
+            date = parsed.date,
+            priority = parsed.priority,
+            tag = parsed.tag,
+            remindTime = parsed.remindTime,
+            starred = parsed.starred,
+            sortOrder = minOrder,
+            createdAt = nowMs,
+            updatedAt = nowMs
+        )
+        updateState(rescheduleAlarms = true) { s ->
+            val nextTags = if (parsed.tag !in TodoEngine.allTags(s)) s.settings.customTags + parsed.tag else s.settings.customTags
+            s.copy(
+                todos = listOf(item) + s.todos,
+                settings = s.settings.copy(customTags = nextTags)
+            )
+        }
+        val extra = buildList {
+            if (parsed.type != TodoType.ONCE) add(parsed.type.label) else if (parsed.date != TodoEngine.todayKey()) add(parsed.date)
+            if (parsed.remindTime.isNotEmpty()) add(parsed.remindTime)
+            if (parsed.starred) add("重要")
+        }
+        toast(if (extra.isEmpty()) "已添加「${item.title}」" else "已添加「${item.title}」（${extra.joinToString(" · ")}）")
     }
 
     fun openEditTodo(todo: TodoItem) {
@@ -534,44 +580,96 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveTodo(item: TodoItem) {
         val id = item.id.ifEmpty { "t_${UUID.randomUUID().toString().take(8)}" }
-        val finalItem = item.copy(id = id)
+        val nowMs = System.currentTimeMillis()
+        val isNew = _state.value.todos.none { it.id == id }
+        val minOrder = (_state.value.todos.minOfOrNull { it.sortOrder } ?: 0) - 1
+        val finalItem = item.copy(
+            id = id,
+            sortOrder = if (isNew) minOrder else item.sortOrder,
+            updatedAt = nowMs
+        )
         updateState(rescheduleAlarms = true) { s ->
             val exists = s.todos.any { it.id == id }
             val next = if (exists) s.todos.map { if (it.id == id) finalItem else it } else listOf(finalItem) + s.todos
-            s.copy(todos = next)
+            val nextDeleted = s.deletedTodoIds - id
+            s.copy(todos = next, deletedTodoIds = nextDeleted)
         }
         _showTodoEditor.value = false
         toast("待办已保存")
     }
 
     fun toggleTodoDone(todoId: String, dateKey: String = TodoEngine.todayKey()) {
+        val nowMs = System.currentTimeMillis()
         updateState(rescheduleAlarms = true) { s ->
             s.copy(todos = s.todos.map { t ->
                 if (t.id != todoId) t
                 else {
                     val nextDone = t.doneDates.toMutableSet()
-                    if (dateKey in nextDone) nextDone.remove(dateKey) else nextDone.add(dateKey)
-                    t.copy(doneDates = nextDone)
+                    if (t.type == TodoType.ONCE) {
+                        if (nextDone.isNotEmpty()) nextDone.clear() else nextDone.add(dateKey)
+                    } else {
+                        if (dateKey in nextDone) nextDone.remove(dateKey) else nextDone.add(dateKey)
+                    }
+                    t.copy(doneDates = nextDone, updatedAt = nowMs)
                 }
             })
         }
     }
 
-    fun toggleSubStep(todoId: String, stepId: String) {
+    fun toggleSubStep(todoId: String, stepId: String, dateKey: String = TodoEngine.todayKey()) {
         updateState { s ->
             s.copy(todos = s.todos.map { t ->
-                if (t.id != todoId) t else t.copy(subSteps = t.subSteps.map { st ->
-                    if (st.id == stepId) st.copy(done = !st.done) else st
-                })
+                if (t.id != todoId) t else TodoEngine.toggleSubStepOnDate(t, stepId, dateKey)
+            })
+        }
+    }
+
+    fun toggleTodoStar(todoId: String) {
+        val nowMs = System.currentTimeMillis()
+        updateState { s ->
+            s.copy(todos = s.todos.map { t ->
+                if (t.id != todoId) t else t.copy(starred = !t.starred, updatedAt = nowMs)
+            })
+        }
+    }
+
+    fun addCustomTag(tag: String) {
+        val clean = tag.trim()
+        if (clean.isEmpty()) return
+        updateState { s ->
+            if (clean in TodoEngine.allTags(s)) s
+            else s.copy(settings = s.settings.copy(customTags = s.settings.customTags + clean))
+        }
+        toast("已添加分类「$clean」")
+    }
+
+    fun setTodoSortMode(mode: TodoSortMode) {
+        updateState { s -> s.copy(settings = s.settings.copy(todoSortMode = mode)) }
+    }
+
+    fun moveTodoOrder(todoId: String, direction: Int, visibleIds: List<String>) {
+        val idx = visibleIds.indexOf(todoId)
+        val targetIdx = idx + direction
+        if (idx < 0 || targetIdx !in visibleIds.indices) return
+        val reordered = visibleIds.toMutableList()
+        val moved = reordered.removeAt(idx)
+        reordered.add(targetIdx, moved)
+        val orderMap = reordered.withIndex().associate { (i, id) -> id to i }
+        val nowMs = System.currentTimeMillis()
+        updateState { s ->
+            s.copy(todos = s.todos.map { t ->
+                val ord = orderMap[t.id]
+                if (ord != null) t.copy(sortOrder = ord, updatedAt = nowMs) else t
             })
         }
     }
 
     fun postponeTodoToTomorrow(todoId: String) {
         val tomorrow = TodoEngine.formatDate(LocalDate.now().plusDays(1))
+        val nowMs = System.currentTimeMillis()
         updateState(rescheduleAlarms = true) { s ->
             s.copy(todos = s.todos.map { t ->
-                if (t.id != todoId) t else t.copy(postponedUntil = tomorrow, date = if (t.type == TodoType.ONCE) tomorrow else t.date)
+                if (t.id != todoId) t else t.copy(postponedUntil = tomorrow, date = if (t.type == TodoType.ONCE) tomorrow else t.date, updatedAt = nowMs)
             })
         }
         toast("已顺延到明天（$tomorrow）")
@@ -579,11 +677,127 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteTodoWithUndo(todo: TodoItem) {
         val snapshot = _state.value.todos
+        val delSnapshot = _state.value.deletedTodoIds
+        val nowMs = System.currentTimeMillis()
         updateState(rescheduleAlarms = true) { s ->
-            s.copy(todos = s.todos.filterNot { it.id == todo.id })
+            s.copy(
+                todos = s.todos.filterNot { it.id == todo.id },
+                deletedTodoIds = s.deletedTodoIds + (todo.id to nowMs)
+            )
         }
         toast("已删除「${todo.title}」", actionLabel = "撤销") {
-            updateState(rescheduleAlarms = true) { s -> s.copy(todos = snapshot) }
+            updateState(rescheduleAlarms = true) { s -> s.copy(todos = snapshot, deletedTodoIds = delSnapshot) }
+        }
+    }
+
+    /* ---------------- 云端同步（自建实例） ---------------- */
+
+    fun updateCloudSyncConfig(block: (CloudSyncConfig) -> CloudSyncConfig) {
+        updateState { s ->
+            val base = if (s.cloudSync.deviceId.isEmpty()) {
+                s.cloudSync.copy(deviceId = "and_${UUID.randomUUID().toString().take(8)}")
+            } else s.cloudSync
+            s.copy(cloudSync = block(base))
+        }
+    }
+
+    private fun scheduleDebouncedCloudSync() {
+        cloudAutoSyncJob?.cancel()
+        cloudAutoSyncJob = viewModelScope.launch {
+            delay(3500L)
+            syncWithCloud(manual = false)
+        }
+    }
+
+    fun testCloudSyncConnection() {
+        val url = _state.value.cloudSync.serverUrl
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                try { CloudSyncClient.healthCheck(url) } catch (_: Throwable) { false }
+            }
+            toast(if (ok) "云同步服务器连接正常" else "无法连接云同步服务器，请检查网络或地址")
+        }
+    }
+
+    fun syncWithCloud(manual: Boolean, forcePush: Boolean = false, forcePull: Boolean = false) {
+        val snap = _state.value
+        val cfg = snap.cloudSync
+        if (cfg.passphrase.trim().length < 4) {
+            if (manual) toast("请先填写至少 4 位同步口令")
+            return
+        }
+        if (!_cloudSyncBusy.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                val ensuredCfg = if (cfg.deviceId.isEmpty()) {
+                    val d = "and_${UUID.randomUUID().toString().take(8)}"
+                    updateCloudSyncConfig { it.copy(deviceId = d) }
+                    cfg.copy(deviceId = d)
+                } else cfg
+
+                val (finalState, newRev, syncedAt) = withContext(Dispatchers.IO) {
+                    if (forcePull) {
+                        val pr = CloudSyncClient.pull(ensuredCfg)
+                        if (!pr.exists || pr.data == null) throw IllegalStateException("云端尚无此口令的数据")
+                        val merged = repo.mergeFromSyncPayload(_state.value, pr.data, overwriteLocal = true)
+                        Triple(merged, pr.revision, System.currentTimeMillis())
+                    } else if (forcePush) {
+                        val payload = repo.toSyncPayloadJson(_state.value)
+                        val res = CloudSyncClient.push(ensuredCfg, payload, ensuredCfg.lastRevision, force = true)
+                        Triple(_state.value, res.revision, System.currentTimeMillis())
+                    } else {
+                        // 双向智能合并：先拉取云端，若有数据则无冲突合并，再上传新快照
+                        val pr = CloudSyncClient.pull(ensuredCfg)
+                        val baseState = if (pr.exists && pr.data != null) {
+                            repo.mergeFromSyncPayload(_state.value, pr.data, overwriteLocal = false)
+                        } else _state.value
+                        val payload = repo.toSyncPayloadJson(baseState)
+                        var pushRes = CloudSyncClient.push(ensuredCfg, payload, pr.revision, force = false)
+                        var mergedFinal = baseState
+                        if (pushRes.conflict && pushRes.remoteData != null) {
+                            mergedFinal = repo.mergeFromSyncPayload(baseState, pushRes.remoteData!!, overwriteLocal = false)
+                            pushRes = CloudSyncClient.push(ensuredCfg, repo.toSyncPayloadJson(mergedFinal), pushRes.revision, force = false)
+                        }
+                        Triple(mergedFinal, pushRes.revision, System.currentTimeMillis())
+                    }
+                }
+                val updated = finalState.copy(
+                    cloudSync = finalState.cloudSync.copy(
+                        enabled = true,
+                        deviceId = ensuredCfg.deviceId,
+                        lastRevision = newRev,
+                        lastSyncAt = syncedAt,
+                        lastError = ""
+                    )
+                )
+                _state.value = updated
+                withContext(Dispatchers.IO) {
+                    repo.save(updated)
+                    lastLoadedDiskMs = System.currentTimeMillis()
+                    TodoWidgetProvider.requestUpdate(ctx)
+                }
+                NotificationHelper.rescheduleAll(ctx, updated, builtinHolidays)
+                if (manual) toast("云同步完成（版本 #$newRev）")
+            } catch (e: Throwable) {
+                val msg = e.message ?: "同步失败"
+                updateCloudSyncConfig { it.copy(lastError = msg) }
+                if (manual) toast("云同步失败：$msg")
+            } finally {
+                _cloudSyncBusy.value = false
+            }
+        }
+    }
+
+    fun reloadIfModifiedExternally() {
+        val extMs = ctx.getSharedPreferences("mu_ext_sync", Context.MODE_PRIVATE).getLong("last_write_ms", 0L)
+        if (extMs > lastLoadedDiskMs) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val fresh = repo.load()
+                lastLoadedDiskMs = System.currentTimeMillis()
+                withContext(Dispatchers.Main) {
+                    _state.value = fresh
+                }
+            }
         }
     }
 
@@ -1616,6 +1830,11 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         val today = LocalDate.now()
         if (today != _nowDate.value) _nowDate.value = today
         tickTimers()
+        reloadIfModifiedExternally()
+        val cs = _state.value.cloudSync
+        if (cs.enabled && cs.autoSync && cs.passphrase.trim().length >= 4) {
+            syncWithCloud(manual = false)
+        }
         viewModelScope.launch(Dispatchers.IO) { AppMetrics.ping(ctx, _updateState.value.currentVersion) }
 
         if (fromBackground) {

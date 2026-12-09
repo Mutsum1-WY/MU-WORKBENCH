@@ -30,6 +30,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- 接收系统「分享文本」快速创建待办 -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -59,8 +66,46 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+                <action android:name="com.mu.workbench.ACTION_TODO_MARK_DONE" />
+                <action android:name="com.mu.workbench.ACTION_TODO_SNOOZE_1H" />
             </intent-filter>
         </receiver>
+
+        <!-- 安卓桌面小组件 1：完整可滚动待办清单（支持今日 / 全部 / 云邮切换与多套皮肤） -->
+        <receiver
+            android:name=".widget.TodoWidgetProvider"
+            android:exported="true"
+            android:label="MU 待办清单（完整）">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mu.workbench.widget.ACTION_TOGGLE_ITEM" />
+                <action android:name="com.mu.workbench.widget.ACTION_REFRESH" />
+                <action android:name="com.mu.workbench.widget.ACTION_CYCLE_STYLE" />
+                <action android:name="com.mu.workbench.widget.ACTION_SET_FILTER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/todo_widget_info" />
+        </receiver>
+
+        <!-- 安卓桌面小组件 2：紧凑快捷看板（进度条 + 下节课 + 置顶待办 + 一键新建） -->
+        <receiver
+            android:name=".widget.CompactWidgetProvider"
+            android:exported="true"
+            android:label="MU 快捷概览">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mu.workbench.widget.COMPACT_CYCLE_STYLE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/compact_widget_info" />
+        </receiver>
+
+        <service
+            android:name=".widget.TodoWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
 
     </application>
 

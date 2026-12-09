@@ -6,6 +6,7 @@
 -keep public class com.mu.workbench.MainActivity { *; }
 -keep public class com.mu.workbench.KeepAliveService { *; }
 -keep public class com.mu.workbench.TodoAlarmReceiver { *; }
+-keep public class com.mu.workbench.widget.** { *; }
 -keep public class com.mu.workbench.BgCheckWorker { *; }
 -keep class com.mu.workbench.BgCheck { *; }
 -keep class com.mu.workbench.MuBgCheck { *; }

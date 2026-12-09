@@ -355,8 +355,10 @@ fun CalendarScreen(vm: WorkbenchViewModel) {
                     isDone = occ.isDone,
                     overdueDays = occ.overdueDays,
                     index = idx,
+                    dateKey = selectedKey,
                     onToggleDone = { vm.toggleTodoDone(occ.todo.id, selectedKey) },
-                    onToggleSubStep = { sid -> vm.toggleSubStep(occ.todo.id, sid) },
+                    onToggleSubStep = { sid -> vm.toggleSubStep(occ.todo.id, sid, selectedKey) },
+                    onToggleStar = { vm.toggleTodoStar(occ.todo.id) },
                     onEdit = { vm.openEditTodo(occ.todo) },
                     onPostpone = { vm.postponeTodoToTomorrow(occ.todo.id) },
                     onDelete = { vm.deleteTodoWithUndo(occ.todo) }

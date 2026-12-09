@@ -57,7 +57,15 @@ object NotificationHelper {
         }
     }
 
-    fun showNotification(ctx: Context, id: Int, channel: String, title: String, body: String) {
+    fun showNotification(
+        ctx: Context,
+        id: Int,
+        channel: String,
+        title: String,
+        body: String,
+        todoId: String = "",
+        dateKey: String = ""
+    ) {
         ensureChannels(ctx)
         val openIntent = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -66,7 +74,7 @@ object NotificationHelper {
             ctx, id, openIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(ctx, channel)
+        val builder = NotificationCompat.Builder(ctx, channel)
             .setSmallIcon(R.drawable.ic_stat_mu)
             .setContentTitle(title)
             .setContentText(body)
@@ -74,9 +82,36 @@ object NotificationHelper {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(pi)
-            .build()
+
+        if (todoId.isNotEmpty() && channel == CH_TODO) {
+            val doneIntent = Intent(ctx, TodoAlarmReceiver::class.java).apply {
+                action = TodoAlarmReceiver.ACTION_MARK_DONE
+                putExtra("id", id)
+                putExtra("todoId", todoId)
+                putExtra("dateKey", dateKey.ifEmpty { TodoEngine.todayKey() })
+            }
+            val donePi = PendingIntent.getBroadcast(
+                ctx, id * 10 + 1, doneIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val snoozeIntent = Intent(ctx, TodoAlarmReceiver::class.java).apply {
+                action = TodoAlarmReceiver.ACTION_SNOOZE_1H
+                putExtra("id", id)
+                putExtra("todoId", todoId)
+                putExtra("dateKey", dateKey.ifEmpty { TodoEngine.todayKey() })
+                putExtra("title", title)
+                putExtra("body", body)
+            }
+            val snoozePi = PendingIntent.getBroadcast(
+                ctx, id * 10 + 2, snoozeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(0, "标记已完成", donePi)
+            builder.addAction(0, "延后 1 小时", snoozePi)
+        }
+
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        nm.notify(id, n)
+        nm.notify(id, builder.build())
     }
 
     fun canScheduleExact(ctx: Context): Boolean {
@@ -128,7 +163,7 @@ object NotificationHelper {
                 val m = parts.getOrNull(1)?.toIntOrNull() ?: continue
                 val fireAt = LocalDateTime.of(d, LocalTime.of(h.coerceIn(0, 23), m.coerceIn(0, 59)))
                 if (fireAt.isAfter(now) && slot <= 1075) {
-                    scheduleExact(ctx, am, slot++, fireAt, CH_TODO, "待办提醒 · ${t.title}", "${t.tag} · ${t.priority.label}优先级")
+                    scheduleExact(ctx, am, slot++, fireAt, CH_TODO, "待办提醒 · ${t.title}", "${t.tag} · ${t.priority.label}优先级", t.id, dk)
                 }
             }
         }
@@ -172,6 +207,27 @@ object NotificationHelper {
         if (pi != null) { am.cancel(pi); pi.cancel() }
     }
 
+    fun scheduleSnooze(ctx: Context, reqId: Int, triggerAtMs: Long, title: String, body: String, todoId: String, dateKey: String) {
+        val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val intent = Intent(ctx, TodoAlarmReceiver::class.java).apply {
+            putExtra("id", reqId)
+            putExtra("ch", CH_TODO)
+            putExtra("title", title)
+            putExtra("body", "$body（已延后提醒）")
+            putExtra("todoId", todoId)
+            putExtra("dateKey", dateKey)
+        }
+        val pi = PendingIntent.getBroadcast(
+            ctx, reqId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (canScheduleExact(ctx)) {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        } else {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        }
+    }
+
     private fun scheduleExact(
         ctx: Context,
         am: AlarmManager,
@@ -179,7 +235,9 @@ object NotificationHelper {
         fireAt: LocalDateTime,
         ch: String,
         title: String,
-        body: String
+        body: String,
+        todoId: String = "",
+        dateKey: String = ""
     ) {
         val ms = fireAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val intent = Intent(ctx, TodoAlarmReceiver::class.java).apply {
@@ -187,6 +245,8 @@ object NotificationHelper {
             putExtra("ch", ch)
             putExtra("title", title)
             putExtra("body", body)
+            if (todoId.isNotEmpty()) putExtra("todoId", todoId)
+            if (dateKey.isNotEmpty()) putExtra("dateKey", dateKey)
         }
         val pi = PendingIntent.getBroadcast(
             ctx, reqId, intent,

@@ -12,13 +12,17 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
@@ -26,9 +30,13 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,9 +100,40 @@ fun TodayScreen(vm: WorkbenchViewModel) {
 
     val todayKey = TodoEngine.formatDate(today)
     val todayHoliday = TodoEngine.holidayOf(todayKey, state, vm.builtinHolidays)
-    val todayTodos = remember(state.todos, state.holidayManual, state.holidayCache, todayKey) {
-        TodoEngine.todayItems(state, vm.builtinHolidays, today)
+    val sortMode = state.settings.todoSortMode
+    val todayTodos = remember(state.todos, state.holidayManual, state.holidayCache, todayKey, sortMode) {
+        TodoEngine.todayItems(state, vm.builtinHolidays, today, sortMode)
     }
+    var quickInput by remember { mutableStateOf("") }
+    var todoQuery by remember { mutableStateOf("") }
+    var showTodoTools by remember { mutableStateOf(false) }
+    var filterMode by remember { mutableStateOf("all") } // all | star | tag:<name>
+    val allTags = remember(state.settings.customTags) { TodoEngine.allTags(state) }
+    val displayedTodos = remember(todayTodos, state.todos, todoQuery, filterMode, todayKey) {
+        val q = todoQuery.trim().lowercase()
+        val base = if (q.isNotEmpty()) {
+            state.todos.filter { t ->
+                t.title.lowercase().contains(q) ||
+                    t.note.lowercase().contains(q) ||
+                    t.tag.lowercase().contains(q) ||
+                    t.subSteps.any { it.text.lowercase().contains(q) }
+            }.map { t ->
+                TodoEngine.TodayOccurrence(t, 0L, TodoEngine.isDoneOnDate(t, todayKey))
+            }
+        } else {
+            todayTodos
+        }
+        when {
+            filterMode == "star" -> base.filter { it.todo.starred }
+            filterMode.startsWith("tag:") -> {
+                val tg = filterMode.removePrefix("tag:")
+                base.filter { it.todo.tag == tg }
+            }
+            else -> base
+        }
+    }
+    val showReorder = sortMode == com.mu.workbench.data.TodoSortMode.MANUAL && todoQuery.isBlank() && filterMode == "all"
+    val pendingVisibleIds = remember(displayedTodos) { displayedTodos.filter { !it.isDone }.map { it.todo.id } }
     val doneCount = todayTodos.count { it.isDone }
     val totalCount = todayTodos.size
     val pendingCount = totalCount - doneCount
@@ -658,13 +697,151 @@ fun TodayScreen(vm: WorkbenchViewModel) {
 
         // 今日待办列表
         item(key = "todo_header") {
-            MuSectionHeader("今日待办", "$doneCount / $totalCount 条")
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                MuSectionHeader(
+                    title = if (todoQuery.isNotBlank()) "全局待办搜索" else "今日待办",
+                    badge = if (todoQuery.isNotBlank()) "${displayedTodos.size} 条匹配" else "$doneCount / $totalCount 条",
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = { showTodoTools = !showTodoTools },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = "搜索与筛选",
+                        tint = if (showTodoTools || todoQuery.isNotBlank() || filterMode != "all") mu.accentInk else mu.ink2,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        val modes = com.mu.workbench.data.TodoSortMode.entries
+                        val next = modes[(sortMode.ordinal + 1) % modes.size]
+                        vm.setTodoSortMode(next)
+                        vm.toast("排序已切换为：${next.label}")
+                    },
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.SwapVert,
+                        contentDescription = "切换排序",
+                        tint = if (sortMode == com.mu.workbench.data.TodoSortMode.MANUAL) mu.accentInk else mu.ink2,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
-        if (todayTodos.isEmpty()) {
+        // 极速快速录入条（支持自然语言：明天 15:00 交实验报告 #学习 !）
+        item(key = "todo_quick_add") {
+            MuCard(padding = 8.dp, showCornerAccent = false) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = quickInput,
+                        onValueChange = { quickInput = it },
+                        placeholder = { Text("快速添加：明天 15:00 交报告 #学习", fontSize = 12.5.sp, color = mu.ink3) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            if (quickInput.isNotBlank()) {
+                                vm.quickAddTodo(quickInput)
+                                quickInput = ""
+                            }
+                        }),
+                        textStyle = LocalTextStyle.current.copy(fontSize = 13.sp, color = mu.ink),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = {
+                            val draft = quickInput.trim()
+                            quickInput = ""
+                            vm.openNewTodo(todayKey, presetTitle = draft)
+                        },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Rounded.EditNote, contentDescription = "完整编辑", tint = mu.ink2, modifier = Modifier.size(20.dp))
+                    }
+                    FilledIconButton(
+                        onClick = {
+                            if (quickInput.isNotBlank()) {
+                                vm.quickAddTodo(quickInput)
+                                quickInput = ""
+                            } else {
+                                vm.openNewTodo(todayKey)
+                            }
+                        },
+                        colors = IconButtonDefaults.filledIconButtonColors(containerColor = mu.accent, contentColor = Color.White),
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "快速添加", modifier = Modifier.size(20.dp))
+                    }
+                }
+                AnimatedVisibility(visible = showTodoTools || todoQuery.isNotBlank() || filterMode != "all" || sortMode != com.mu.workbench.data.TodoSortMode.SMART) {
+                    Column(modifier = Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = todoQuery,
+                            onValueChange = { todoQuery = it },
+                            placeholder = { Text("搜索全部待办（标题 / 备注 / 子步骤 / 分类）", fontSize = 12.sp) },
+                            leadingIcon = { Icon(Icons.Rounded.Search, null, modifier = Modifier.size(16.dp)) },
+                            trailingIcon = {
+                                if (todoQuery.isNotEmpty()) {
+                                    IconButton(onClick = { todoQuery = "" }) {
+                                        Icon(Icons.Rounded.Close, contentDescription = "清空", modifier = Modifier.size(16.dp))
+                                    }
+                                }
+                            },
+                            singleLine = true,
+                            textStyle = LocalTextStyle.current.copy(fontSize = 12.5.sp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FilterChip(
+                                selected = filterMode == "all",
+                                onClick = { filterMode = "all" },
+                                label = { Text("全部", fontSize = 11.5.sp) }
+                            )
+                            FilterChip(
+                                selected = filterMode == "star",
+                                onClick = { filterMode = if (filterMode == "star") "all" else "star" },
+                                label = { Text("★ 重要", fontSize = 11.5.sp) }
+                            )
+                            allTags.forEach { tg ->
+                                val key = "tag:$tg"
+                                FilterChip(
+                                    selected = filterMode == key,
+                                    onClick = { filterMode = if (filterMode == key) "all" else key },
+                                    label = { Text(tg, fontSize = 11.5.sp) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("排序:", fontSize = 11.sp, color = mu.ink3, fontWeight = FontWeight.Bold)
+                            com.mu.workbench.data.TodoSortMode.entries.forEach { m ->
+                                FilterChip(
+                                    selected = sortMode == m,
+                                    onClick = { vm.setTodoSortMode(m) },
+                                    label = { Text(m.label, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (displayedTodos.isEmpty()) {
             item(key = "todo_empty") {
                 MuCard(backgroundColor = mu.surface2, onClick = { vm.openNewTodo(todayKey) }) {
                     Text(
-                        "今天还没有安排 · 点这里或上方「+ 新建待办」加一条",
+                        if (todoQuery.isNotBlank() || filterMode != "all") "没有符合条件的待办 · 点此清空筛选或新建一条"
+                        else "今天还没有安排 · 在上方输入框直接打字回车即可添加",
                         color = mu.ink2,
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium
@@ -672,14 +849,20 @@ fun TodayScreen(vm: WorkbenchViewModel) {
                 }
             }
         } else {
-            itemsIndexed(todayTodos, key = { _, occ -> "td_${occ.todo.id}" }) { idx, occ ->
+            itemsIndexed(displayedTodos, key = { _, occ -> "td_${occ.todo.id}" }) { idx, occ ->
+                val pIdx = pendingVisibleIds.indexOf(occ.todo.id)
                 TodoCardRow(
                     todo = occ.todo,
                     isDone = occ.isDone,
                     overdueDays = occ.overdueDays,
                     index = idx,
+                    dateKey = todayKey,
+                    showReorder = showReorder,
                     onToggleDone = { vm.toggleTodoDone(occ.todo.id, todayKey) },
-                    onToggleSubStep = { sid -> vm.toggleSubStep(occ.todo.id, sid) },
+                    onToggleSubStep = { sid -> vm.toggleSubStep(occ.todo.id, sid, todayKey) },
+                    onToggleStar = { vm.toggleTodoStar(occ.todo.id) },
+                    onMoveUp = if (showReorder && pIdx > 0) ({ vm.moveTodoOrder(occ.todo.id, -1, pendingVisibleIds) }) else null,
+                    onMoveDown = if (showReorder && pIdx in 0 until pendingVisibleIds.lastIndex) ({ vm.moveTodoOrder(occ.todo.id, 1, pendingVisibleIds) }) else null,
                     onEdit = { vm.openEditTodo(occ.todo) },
                     onPostpone = { vm.postponeTodoToTomorrow(occ.todo.id) },
                     onDelete = { vm.deleteTodoWithUndo(occ.todo) }

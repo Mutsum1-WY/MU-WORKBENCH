@@ -11,7 +11,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -27,12 +31,21 @@ import com.mu.workbench.data.TodoPriority
 import com.mu.workbench.data.TodoType
 import com.mu.workbench.domain.TodoEngine
 import com.mu.workbench.ui.theme.LocalMuColors
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.TextStyle
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TodoEditorSheet(
     initial: TodoItem,
+    availableTags: List<String> = TodoEngine.DEFAULT_TAGS,
+    onAddCustomTag: (String) -> Unit = {},
     onDismiss: () -> Unit,
     onSave: (TodoItem) -> Unit,
     onDelete: (() -> Unit)? = null
@@ -40,20 +53,128 @@ fun TodoEditorSheet(
     val mu = LocalMuColors.current
     var title by remember(initial) { mutableStateOf(initial.title) }
     var type by remember(initial) { mutableStateOf(initial.type) }
-    var date by remember(initial) { mutableStateOf(initial.date.ifEmpty { TodoEngine.todayKey() }) }
+    var date by remember(initial) { mutableStateOf(initial.date) }
     var weekdays by remember(initial) { mutableStateOf(initial.weekdays.ifEmpty { listOf(1, 3, 5) }) }
     var monthDays by remember(initial) { mutableStateOf(initial.monthDays.ifEmpty { listOf(1) }) }
     var intervalText by remember(initial) { mutableStateOf(initial.interval.toString()) }
     var priority by remember(initial) { mutableStateOf(initial.priority) }
     var tag by remember(initial) { mutableStateOf(initial.tag.ifEmpty { "学习" }) }
     var remindTime by remember(initial) { mutableStateOf(initial.remindTime) }
+    var starred by remember(initial) { mutableStateOf(initial.starred) }
     var note by remember(initial) { mutableStateOf(initial.note) }
     var subSteps by remember(initial) { mutableStateOf(initial.subSteps) }
     var newStepText by remember { mutableStateOf("") }
     var showMore by remember { mutableStateOf(initial.note.isNotEmpty() || initial.subSteps.isNotEmpty()) }
 
-    val tags = listOf("学习", "工作", "生活", "运动", "阅读", "其他")
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var showAddTagDialog by remember { mutableStateOf(false) }
+    var newTagDraft by remember { mutableStateOf("") }
+
+    val tags = remember(availableTags, tag) {
+        (availableTags + tag).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    }
     val weekLabels = listOf(1 to "一", 2 to "二", 3 to "三", 4 to "四", 5 to "五", 6 to "六", 0 to "日")
+    val today = remember { LocalDate.now() }
+    val quickDates = remember(today) {
+        listOf(
+            "今天" to TodoEngine.formatDate(today),
+            "明天" to TodoEngine.formatDate(today.plusDays(1)),
+            "后天" to TodoEngine.formatDate(today.plusDays(2)),
+            "下周一" to TodoEngine.formatDate(today.with(TemporalAdjusters.next(DayOfWeek.MONDAY))),
+            "收集箱" to ""
+        )
+    }
+    val quickTimes = listOf("08:00", "09:00", "14:00", "20:00", "")
+
+    if (showDatePicker) {
+        val initMillis = remember(date) {
+            val ld = TodoEngine.parseDate(date) ?: today
+            ld.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { ms ->
+                        val ld = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
+                        date = TodoEngine.formatDate(ld)
+                    }
+                    showDatePicker = false
+                }) { Text("确定", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
+
+    if (showTimePicker) {
+        val parts = remindTime.split(":")
+        val initH = parts.getOrNull(0)?.toIntOrNull()?.coerceIn(0, 23) ?: 9
+        val initM = parts.getOrNull(1)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+        val timeState = rememberTimePickerState(initialHour = initH, initialMinute = initM, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            title = { Text("选择提醒时间", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TimePicker(state = timeState)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    remindTime = "%02d:%02d".format(timeState.hour, timeState.minute)
+                    showTimePicker = false
+                }) { Text("确定", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                Row {
+                    if (remindTime.isNotEmpty()) {
+                        TextButton(onClick = {
+                            remindTime = ""
+                            showTimePicker = false
+                        }) { Text("清除提醒", color = mu.danger) }
+                    }
+                    TextButton(onClick = { showTimePicker = false }) { Text("取消") }
+                }
+            }
+        )
+    }
+
+    if (showAddTagDialog) {
+        AlertDialog(
+            onDismissRequest = { showAddTagDialog = false },
+            title = { Text("新建自定义分类", fontWeight = FontWeight.Bold, fontSize = 16.sp) },
+            text = {
+                OutlinedTextField(
+                    value = newTagDraft,
+                    onValueChange = { if (it.length <= 12) newTagDraft = it },
+                    label = { Text("分类名称（如：大创 / 实习 / 购物）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newTagDraft.trim().isNotEmpty(),
+                    onClick = {
+                        val clean = newTagDraft.trim()
+                        onAddCustomTag(clean)
+                        tag = clean
+                        newTagDraft = ""
+                        showAddTagDialog = false
+                    }
+                ) { Text("添加", fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAddTagDialog = false }) { Text("取消") }
+            }
+        )
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -77,6 +198,13 @@ fun TodoEditorSheet(
                     color = mu.ink,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = { starred = !starred }) {
+                    Icon(
+                        imageVector = if (starred) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = if (starred) "取消重要" else "标为重要",
+                        tint = if (starred) Color(0xFFFFB020) else mu.ink3
+                    )
+                }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = mu.ink2)
                 }
@@ -119,13 +247,54 @@ fun TodoEditorSheet(
                 Text(type.desc, fontSize = 11.5.sp, color = mu.ink3)
 
                 if (type == TodoType.ONCE || type == TodoType.INTERVAL_DAYS) {
-                    OutlinedTextField(
-                        value = date,
-                        onValueChange = { date = it },
-                        label = { Text(if (type == TodoType.ONCE) "日期 (YYYY-MM-DD)" else "起始日期 (YYYY-MM-DD)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            if (type == TodoType.ONCE) "日期" else "起始日期",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = mu.ink2
+                        )
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quickDates.forEach { (lbl, dk) ->
+                                if (type == TodoType.INTERVAL_DAYS && dk.isEmpty()) return@forEach
+                                val on = date == dk
+                                FilterChip(
+                                    selected = on,
+                                    onClick = { date = dk },
+                                    label = { Text(lbl, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = mu.accent,
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                        val dateLabel = remember(date) {
+                            val ld = TodoEngine.parseDate(date)
+                            if (ld != null) {
+                                val wk = ld.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+                                "$date · $wk"
+                            } else "未安排日期（放入收集箱）"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(mu.surface2)
+                                .border(1.dp, mu.line2, RoundedCornerShape(10.dp))
+                                .clickable { showDatePicker = true }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.CalendarMonth, null, tint = mu.accentInk, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(dateLabel, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = mu.ink, modifier = Modifier.weight(1f))
+                            Text("点此选择", fontSize = 11.5.sp, color = mu.accentInk, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
                 if (type == TodoType.INTERVAL_DAYS) {
                     OutlinedTextField(
@@ -188,39 +357,73 @@ fun TodoEditorSheet(
                     }
                 }
 
-                // 优先级与提醒时间
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("优先级", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mu.ink2)
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TodoPriority.entries.forEach { p ->
-                                val on = p == priority
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (on) Color(p.colorHex) else mu.surface2)
-                                        .clickable { priority = p }
-                                        .padding(vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(p.label, color = if (on) Color.White else mu.ink, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                                }
+                // 优先级
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("优先级", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mu.ink2)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        TodoPriority.entries.forEach { p ->
+                            val on = p == priority
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (on) Color(p.colorHex) else mu.surface2)
+                                    .border(1.dp, if (on) Color(p.colorHex) else mu.line, RoundedCornerShape(8.dp))
+                                    .clickable { priority = p }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text("${p.label}优先级", color = if (on) Color.White else mu.ink, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = remindTime,
-                        onValueChange = { remindTime = it },
-                        label = { Text("提醒 (HH:mm)") },
-                        placeholder = { Text("09:00") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
                 }
 
-                Text("分类", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mu.ink2)
+                // 提醒时间（可视化选择器 + 快捷时间）
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("到点提醒", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mu.ink2)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        quickTimes.forEach { tm ->
+                            val on = remindTime == tm
+                            FilterChip(
+                                selected = on,
+                                onClick = { remindTime = tm },
+                                label = { Text(if (tm.isEmpty()) "不提醒" else tm, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = mu.accent,
+                                    selectedLabelColor = Color.White
+                                )
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(mu.surface2)
+                            .border(1.dp, mu.line2, RoundedCornerShape(10.dp))
+                            .clickable { showTimePicker = true }
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Schedule, null, tint = mu.accentInk, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (remindTime.isEmpty()) "未设置单独提醒（进入每日汇总）" else "每天 / 当日 $remindTime 响铃提醒",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (remindTime.isEmpty()) mu.ink3 else mu.ink,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("自选时间", fontSize = 11.5.sp, color = mu.accentInk, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                // 分类/清单（支持自定义新建）
+                Text("分类 / 清单", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mu.ink2)
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -229,9 +432,17 @@ fun TodoEditorSheet(
                         FilterChip(
                             selected = tag == tg,
                             onClick = { tag = tg },
-                            label = { Text(tg) }
+                            label = { Text(tg, fontWeight = FontWeight.Bold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = mu.accent,
+                                selectedLabelColor = Color.White
+                            )
                         )
                     }
+                    AssistChip(
+                        onClick = { showAddTagDialog = true },
+                        label = { Text("+ 新分类", fontWeight = FontWeight.Bold) }
+                    )
                 }
 
                 TextButton(onClick = { showMore = !showMore }) {
@@ -298,19 +509,22 @@ fun TodoEditorSheet(
                 Button(
                     onClick = {
                         if (title.isBlank()) return@Button
+                        val cleanDate = if (type == TodoType.INTERVAL_DAYS && date.isBlank()) TodoEngine.todayKey() else date.trim()
                         onSave(
                             initial.copy(
                                 title = title.trim(),
                                 type = type,
-                                date = date.trim(),
+                                date = cleanDate,
                                 weekdays = weekdays,
                                 monthDays = monthDays.sorted(),
                                 interval = (intervalText.toIntOrNull() ?: 2).coerceAtLeast(1),
                                 priority = priority,
                                 tag = tag,
                                 remindTime = remindTime.trim(),
+                                starred = starred,
                                 note = note.trim(),
-                                subSteps = subSteps
+                                subSteps = subSteps,
+                                updatedAt = System.currentTimeMillis()
                             )
                         )
                     },

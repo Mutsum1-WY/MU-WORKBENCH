@@ -328,4 +328,51 @@ class WorkbenchFullFeatureTest {
         assertTrue(zhUrl.endsWith("%2001.png"))
         assertEquals("hello", String(NativeClients.decodeBase64("aGVsbG8=")))
     }
+
+    @Test
+    fun `todo quickAdd parser and recurring substep daily reset work accurately`() {
+        val baseDay = LocalDate.of(2026, 12, 9)
+        val parsed = TodoEngine.parseQuickAdd("明天 下午3点半 交实验报告 #大创 !!", baseDay)
+        assertEquals("交实验报告", parsed.title)
+        assertEquals("2026-12-10", parsed.date)
+        assertEquals("15:30", parsed.remindTime)
+        assertEquals("大创", parsed.tag)
+        assertEquals(TodoPriority.HIGH, parsed.priority)
+        assertTrue(parsed.starred)
+
+        val dailyParsed = TodoEngine.parseQuickAdd("工作日 08:30 背单词", baseDay)
+        assertEquals(TodoType.WORKDAY, dailyParsed.type)
+        assertEquals("08:30", dailyParsed.remindTime)
+        assertEquals("背单词", dailyParsed.title)
+
+        // 重复待办的子步骤按日独立记录，第二天自动重置
+        val recurring = TodoItem(
+            id = "rec_1",
+            title = "晨间打卡",
+            type = TodoType.DAILY,
+            subSteps = listOf(SubStep("s1", "喝水"), SubStep("s2", "背词"))
+        )
+        val toggledToday = TodoEngine.toggleSubStepOnDate(recurring, "s1", "2026-12-09")
+        assertTrue(TodoEngine.isSubStepDoneOnDate(toggledToday, toggledToday.subSteps[0], "2026-12-09"))
+        assertFalse(TodoEngine.isSubStepDoneOnDate(toggledToday, toggledToday.subSteps[0], "2026-12-10"))
+
+        // 单次待办子步骤保持全局勾选状态
+        val once = TodoItem(
+            id = "once_1",
+            title = "交大作业",
+            type = TodoType.ONCE,
+            subSteps = listOf(SubStep("s1", "写文档"))
+        )
+        val toggledOnce = TodoEngine.toggleSubStepOnDate(once, "s1", "2026-12-09")
+        assertTrue(TodoEngine.isSubStepDoneOnDate(toggledOnce, toggledOnce.subSteps[0], "2026-12-10"))
+
+        // 校验云同步口令派生（确定性且不暴露明文）
+        val (slot1, auth1) = com.mu.workbench.domain.CloudSyncClient.deriveCredentials("my-secret-pass")
+        val (slot2, auth2) = com.mu.workbench.domain.CloudSyncClient.deriveCredentials("my-secret-pass")
+        assertEquals(32, slot1.length)
+        assertEquals(64, auth1.length)
+        assertEquals(slot1, slot2)
+        assertEquals(auth1, auth2)
+        assertFalse(slot1 == auth1)
+    }
 }

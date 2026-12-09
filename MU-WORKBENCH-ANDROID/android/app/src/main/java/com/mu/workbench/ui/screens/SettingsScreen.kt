@@ -50,9 +50,12 @@ fun SettingsScreen(
     val ctx = LocalContext.current
     val state by vm.state.collectAsState()
     val updateState by vm.updateState.collectAsState()
+    val cloudSyncBusy by vm.cloudSyncBusy.collectAsState()
 
     var focusStr by remember(state.settings.focusMinutes) { mutableStateOf(state.settings.focusMinutes.toString()) }
     var brkStr by remember(state.settings.breakMinutes) { mutableStateOf(state.settings.breakMinutes.toString()) }
+    var syncUrl by remember(state.cloudSync.serverUrl) { mutableStateOf(state.cloudSync.serverUrl) }
+    var syncPass by remember(state.cloudSync.passphrase) { mutableStateOf(state.cloudSync.passphrase) }
     var ucUser by remember(state.ucloud.id) { mutableStateOf(state.ucloud.id) }
     var ucPwd by remember(state.ucloud.pwd) { mutableStateOf(state.ucloud.pwd) }
     var jwUser by remember(state.timetable.user) { mutableStateOf(state.timetable.user) }
@@ -420,6 +423,142 @@ fun SettingsScreen(
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = mu.danger),
                             modifier = Modifier.fillMaxWidth()
                         ) { Text("清空全部本地数据") }
+                    }
+                }
+            }
+
+            // 云端同步（自建实例）
+            item {
+                MuSectionHeader("云端同步（自建服务器）")
+                Spacer(Modifier.height(4.dp))
+                MuCard(padding = 11.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("多端双向同步", fontWeight = FontWeight.Bold, color = mu.ink)
+                                Text(
+                                    "仅同步待办、项目、节假日与偏好；绝不上传学校密码或 Cookie",
+                                    fontSize = 11.sp,
+                                    color = mu.ink3
+                                )
+                            }
+                            Switch(
+                                checked = state.cloudSync.enabled,
+                                onCheckedChange = { on ->
+                                    vm.updateCloudSyncConfig {
+                                        it.copy(
+                                            enabled = on,
+                                            serverUrl = syncUrl.trim().ifEmpty { "https://59.110.42.2/api/workbench/sync" },
+                                            passphrase = syncPass.trim()
+                                        )
+                                    }
+                                    if (on && syncPass.trim().length >= 4) vm.syncWithCloud(manual = true)
+                                }
+                            )
+                        }
+                        OutlinedTextField(
+                            value = syncUrl,
+                            onValueChange = { syncUrl = it },
+                            label = { Text("同步服务地址") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = syncPass,
+                            onValueChange = { syncPass = it },
+                            label = { Text("个人同步口令（多设备填同一口令，至少 4 位）") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("自动同步", fontWeight = FontWeight.Bold, color = mu.ink, fontSize = 13.5.sp)
+                                Text("改动后延迟 3.5 秒与切回前台时自动双向合并", fontSize = 11.sp, color = mu.ink3)
+                            }
+                            Switch(
+                                checked = state.cloudSync.autoSync,
+                                onCheckedChange = { on ->
+                                    vm.updateCloudSyncConfig { it.copy(autoSync = on) }
+                                }
+                            )
+                        }
+                        val syncMeta = buildString {
+                            if (state.cloudSync.lastSyncAt > 0L) {
+                                val fmt = java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.CHINA)
+                                append("上次同步：${fmt.format(java.util.Date(state.cloudSync.lastSyncAt))} · 版本 #${state.cloudSync.lastRevision}")
+                            } else {
+                                append("尚未同步 · 默认已指向 59.110.42.2 HTTPS 同步节点")
+                            }
+                        }
+                        Text(syncMeta, fontSize = 11.5.sp, color = if (state.cloudSync.lastError.isNotEmpty()) mu.danger else mu.ink3)
+                        if (state.cloudSync.lastError.isNotEmpty()) {
+                            Text("最近错误：${state.cloudSync.lastError}", fontSize = 11.5.sp, color = mu.danger)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    vm.updateCloudSyncConfig {
+                                        it.copy(
+                                            enabled = true,
+                                            serverUrl = syncUrl.trim().ifEmpty { "https://59.110.42.2/api/workbench/sync" },
+                                            passphrase = syncPass.trim()
+                                        )
+                                    }
+                                    vm.syncWithCloud(manual = true)
+                                },
+                                enabled = !cloudSyncBusy,
+                                modifier = Modifier.weight(1.2f)
+                            ) {
+                                Text(if (cloudSyncBusy) "同步中..." else "立即双向同步", maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    vm.updateCloudSyncConfig {
+                                        it.copy(serverUrl = syncUrl.trim().ifEmpty { "https://59.110.42.2/api/workbench/sync" })
+                                    }
+                                    vm.testCloudSyncConnection()
+                                },
+                                enabled = !cloudSyncBusy,
+                                modifier = Modifier.weight(0.9f)
+                            ) {
+                                Text("测速/连通", maxLines = 1)
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = {
+                                    vm.updateCloudSyncConfig {
+                                        it.copy(
+                                            enabled = true,
+                                            serverUrl = syncUrl.trim().ifEmpty { "https://59.110.42.2/api/workbench/sync" },
+                                            passphrase = syncPass.trim()
+                                        )
+                                    }
+                                    vm.askConfirm("覆盖云端？", "将用本机数据强制覆盖云端当前版本。", "上传覆盖", isDanger = false) {
+                                        vm.syncWithCloud(manual = true, forcePush = true)
+                                    }
+                                },
+                                enabled = !cloudSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("本机覆盖云端", fontSize = 12.sp, maxLines = 1) }
+                            OutlinedButton(
+                                onClick = {
+                                    vm.updateCloudSyncConfig {
+                                        it.copy(
+                                            enabled = true,
+                                            serverUrl = syncUrl.trim().ifEmpty { "https://59.110.42.2/api/workbench/sync" },
+                                            passphrase = syncPass.trim()
+                                        )
+                                    }
+                                    vm.askConfirm("从云端恢复？", "将用云端待办、项目与节假日覆盖本机数据（保留学校账号）。", "立即恢复", isDanger = true) {
+                                        vm.syncWithCloud(manual = true, forcePull = true)
+                                    }
+                                },
+                                enabled = !cloudSyncBusy,
+                                modifier = Modifier.weight(1f)
+                            ) { Text("云端恢复本机", fontSize = 12.sp, maxLines = 1) }
+                        }
                     }
                 }
             }
