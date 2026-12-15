@@ -25,6 +25,8 @@ struct WorkbenchShellView: View {
                         CourseScreen(vm: vm)
                     case .weijian:
                         WeijianScreen(vm: vm)
+                    case .jwgl:
+                        JwglScreen(vm: vm)
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -65,15 +67,16 @@ struct WorkbenchShellView: View {
     }
 
     private var topBar: some View {
-        HStack {
+        let darkChrome = mu.skin != .ios || mu.style == .construct
+        return HStack {
             VStack(alignment: .leading, spacing: 1) {
                 Text("MU WORKBENCH")
-                    .font(.system(size: 10, weight: .black))
+                    .font(mu.numFont(10.5, weight: .black))
                     .tracking(1.4)
-                    .foregroundColor(mu.skin == .ios ? mu.accent : mu.chromeSoft)
+                    .foregroundColor(darkChrome ? mu.chromeSoft : mu.accent)
                 Text(vm.tab.label)
-                    .font(.system(size: 20, weight: .black))
-                    .foregroundColor(mu.skin == .ios ? mu.ink : .white)
+                    .font(mu.displayFont(20, weight: .black))
+                    .foregroundColor(darkChrome ? mu.chromeInk : mu.ink)
             }
             Spacer()
             HStack(spacing: 10) {
@@ -83,32 +86,49 @@ struct WorkbenchShellView: View {
                 }) {
                     Image(systemName: "qrcode.viewfinder")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(mu.skin == .ios ? mu.ink : .white)
+                        .foregroundColor(darkChrome ? mu.chromeInk : mu.ink)
                         .padding(8)
-                        .background((mu.skin == .ios ? mu.surface3 : Color.white).opacity(0.14))
-                        .clipShape(Circle())
+                        .background((darkChrome ? Color.white : mu.surface3).opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: mu.style == .construct ? 0 : 999))
+                        .overlay(
+                            Group {
+                                if mu.style == .construct {
+                                    Rectangle().stroke(mu.chromeInk, lineWidth: 1.5)
+                                }
+                            }
+                        )
                 }
 
                 MuTactileButton(action: { vm.showSettings = true }) {
                     Image(systemName: "gearshape.fill")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundColor(mu.skin == .ios ? mu.ink : .white)
+                        .foregroundColor(darkChrome ? mu.chromeInk : mu.ink)
                         .padding(8)
-                        .background((mu.skin == .ios ? mu.surface3 : Color.white).opacity(0.14))
-                        .clipShape(Circle())
+                        .background((darkChrome ? Color.white : mu.surface3).opacity(0.14))
+                        .clipShape(RoundedRectangle(cornerRadius: mu.style == .construct ? 0 : 999))
+                        .overlay(
+                            Group {
+                                if mu.style == .construct {
+                                    Rectangle().stroke(mu.chromeInk, lineWidth: 1.5)
+                                }
+                            }
+                        )
                 }
             }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(mu.skin == .ios ? mu.surface1 : (mu.skin == .p3r ? mu.p3Deep : mu.chrome))
+        .background(darkChrome ? (mu.skin == .p3r ? mu.p3Deep : mu.chrome) : mu.surface1)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(mu.line).frame(height: 1)
+            Rectangle()
+                .fill(mu.style == .construct ? mu.accent : mu.line)
+                .frame(height: mu.style == .construct ? 3 : 1)
         }
     }
 
     private var bottomTabBar: some View {
-        HStack(spacing: 2) {
+        let darkChrome = mu.skin != .ios || mu.style == .construct
+        return HStack(spacing: 2) {
             ForEach(MainTab.allCases) { item in
                 let isSel = vm.tab == item
                 MuTactileButton(action: {
@@ -117,24 +137,32 @@ struct WorkbenchShellView: View {
                 }) {
                     VStack(spacing: 3) {
                         Image(systemName: item.systemIcon)
-                            .font(.system(size: 17, weight: isSel ? .bold : .regular))
+                            .font(.system(size: 16, weight: isSel ? .bold : .regular))
                         Text(item.label)
-                            .font(.system(size: 10, weight: isSel ? .black : .medium))
+                            .font(.system(size: 9.5, weight: isSel ? .black : .medium))
+                            .lineLimit(1)
                     }
-                    .foregroundColor(isSel ? (mu.skin == .p5r ? .white : (mu.skin == .p3r ? mu.p3Cyan : mu.accent)) : (mu.skin == .ios ? mu.ink2 : mu.chromeSoft))
+                    .foregroundColor(isSel ? ((mu.skin == .p5r || mu.style == .construct) ? .white : (mu.skin == .p3r ? mu.p3Cyan : mu.accent)) : (darkChrome ? mu.chromeSoft : mu.ink2))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(isSel && mu.skin == .p5r ? mu.accent : Color.clear)
-                    .clipShape(RoundedRectangle(cornerRadius: mu.skin == .p5r ? 0 : 10))
+                    .background(isSel && (mu.skin == .p5r || mu.style == .construct) ? mu.accent : Color.clear)
+                    .overlay(alignment: .top) {
+                        if isSel && mu.style == .construct {
+                            Rectangle().fill(mu.accent2).frame(height: 3)
+                        }
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: (mu.skin == .p5r || mu.style == .construct) ? 0 : 10))
                 }
             }
         }
         .padding(.horizontal, 6)
         .padding(.top, 4)
         .padding(.bottom, 6)
-        .background(mu.skin == .ios ? mu.surface1 : (mu.skin == .p3r ? mu.p3Deep : mu.chrome))
+        .background(darkChrome ? (mu.skin == .p3r ? mu.p3Deep : mu.chrome) : mu.surface1)
         .overlay(alignment: .top) {
-            Rectangle().fill(mu.line).frame(height: 1)
+            Rectangle()
+                .fill(mu.style == .construct ? mu.accent : mu.line)
+                .frame(height: mu.style == .construct ? 3 : 1)
         }
     }
 }

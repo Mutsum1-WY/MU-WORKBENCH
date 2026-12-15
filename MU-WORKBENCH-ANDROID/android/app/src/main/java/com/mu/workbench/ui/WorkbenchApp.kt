@@ -660,7 +660,7 @@ private fun MuTopBar(
                                 .background(Brush.verticalGradient(listOf(mu.accent2, mu.accent))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("MU", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            Text("MU", color = Color.White, fontFamily = mu.numFont, fontWeight = FontWeight.Black, fontSize = 13.sp)
                         }
                     }
                     ThemeStyle.OLED -> {
@@ -675,6 +675,26 @@ private fun MuTopBar(
                             Text("MU", color = mu.accent2, fontWeight = FontWeight.Black, fontSize = 13.sp)
                         }
                     }
+                    ThemeStyle.CONSTRUCT -> {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .background(mu.accent)
+                                .border(2.dp, mu.chromeInk)
+                                .drawBehind {
+                                    val tri = Path().apply {
+                                        moveTo(size.width, 0f)
+                                        lineTo(size.width, size.height)
+                                        lineTo(size.width * 0.58f, size.height)
+                                        close()
+                                    }
+                                    drawPath(tri, mu.accent2)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("MU", color = Color.White, fontFamily = mu.numFont, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                        }
+                    }
                     else -> {
                         Box(
                             modifier = Modifier
@@ -683,7 +703,7 @@ private fun MuTopBar(
                                 .background(Brush.linearGradient(listOf(mu.accent, mu.accent2))),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("MU", color = Color.White, fontWeight = FontWeight.Black, fontSize = 13.sp)
+                            Text("MU", color = Color.White, fontFamily = mu.numFont, fontWeight = FontWeight.Black, fontSize = 13.sp)
                         }
                     }
                 }
@@ -695,9 +715,14 @@ private fun MuTopBar(
                     Text(
                         text = "MU WORKBENCH",
                         color = mu.chromeInk,
+                        fontFamily = mu.numFont,
                         fontWeight = if (mu.style == ThemeStyle.MINIMAL) FontWeight.Medium else FontWeight.Black,
                         fontStyle = if (mu.skin != UiSkin.IOS) FontStyle.Italic else FontStyle.Normal,
-                        letterSpacing = if (mu.style == ThemeStyle.MINIMAL) 2.sp else 0.sp,
+                        letterSpacing = when (mu.style) {
+                            ThemeStyle.MINIMAL -> 2.sp
+                            ThemeStyle.CONSTRUCT -> 1.5.sp
+                            else -> 0.sp
+                        },
                         fontSize = 15.sp
                     )
                     if (mu.skin == UiSkin.P3R) {
@@ -750,6 +775,7 @@ private fun MuTopBar(
                 thickness = when {
                     mu.skin == UiSkin.P5R -> 2.5.dp
                     mu.skin == UiSkin.P3R -> 2.dp
+                    mu.style == ThemeStyle.CONSTRUCT -> 3.dp
                     mu.style == ThemeStyle.BRUTAL -> 2.5.dp
                     mu.style == ThemeStyle.MINIMAL -> 1.dp
                     else -> 0.5.dp
@@ -757,6 +783,7 @@ private fun MuTopBar(
                 color = when {
                     mu.skin == UiSkin.P5R -> mu.accent
                     mu.skin == UiSkin.P3R -> mu.p3Cyan
+                    mu.style == ThemeStyle.CONSTRUCT -> mu.accent
                     mu.style == ThemeStyle.BRUTAL -> mu.ink
                     else -> mu.line
                 }
@@ -775,6 +802,7 @@ private fun MuTopActionBtn(
     val shape = when {
         mu.skin == UiSkin.P5R -> RoundedCornerShape(0.dp)
         mu.skin == UiSkin.P3R -> RoundedCornerShape(4.dp)
+        mu.style == ThemeStyle.CONSTRUCT -> RoundedCornerShape(0.dp)
         mu.style == ThemeStyle.BRUTAL -> RoundedCornerShape(8.dp)
         mu.style == ThemeStyle.MINIMAL -> RoundedCornerShape(4.dp)
         mu.style == ThemeStyle.CLAY -> CircleShape
@@ -813,6 +841,10 @@ private fun MuTopActionBtn(
                 .size(34.dp)
                 .clip(shape)
                 .background(mu.surface2)
+            ThemeStyle.CONSTRUCT -> Modifier
+                .size(34.dp)
+                .background(mu.chrome2)
+                .border(1.8.dp, mu.chromeInk, shape)
             else -> Modifier
                 .size(34.dp)
                 .clip(shape)
@@ -849,12 +881,14 @@ private fun MuBottomBar(
     val topLineColor = when {
         mu.skin == UiSkin.P5R -> mu.accent
         mu.skin == UiSkin.P3R -> mu.p3Cyan.copy(alpha = 0.7f)
+        mu.style == ThemeStyle.CONSTRUCT -> mu.accent
         mu.style == ThemeStyle.BRUTAL -> mu.ink
         else -> mu.line
     }
     val topLineThick = when {
         mu.skin == UiSkin.P5R -> 2.5.dp
         mu.skin == UiSkin.P3R -> 2.dp
+        mu.style == ThemeStyle.CONSTRUCT -> 3.dp
         mu.style == ThemeStyle.BRUTAL -> 2.5.dp
         else -> 0.5.dp
     }
@@ -898,7 +932,7 @@ private fun MuBottomBar(
 
                 val itemContentColor = when {
                     isOn && mu.skin == UiSkin.P3R -> mu.p3Deep
-                    isOn && mu.skin == UiSkin.P5R -> Color.White
+                    isOn && (mu.skin == UiSkin.P5R || mu.style == ThemeStyle.CONSTRUCT) -> Color.White
                     isOn && (mu.style == ThemeStyle.MINIMAL || mu.style == ThemeStyle.BRUTAL) -> mu.ink
                     isOn -> mu.accent
                     mu.skin == UiSkin.P3R -> Color(0xFFD4EEFF).copy(alpha = 0.65f)
@@ -1033,6 +1067,22 @@ private fun MuBottomBar(
                                                 color = mu.accent,
                                                 radius = 1.5.dp.toPx(),
                                                 center = Offset(size.width / 2f, boxT + boxH - 4.dp.toPx())
+                                            )
+                                        }
+                                        ThemeStyle.CONSTRUCT -> {
+                                            val boxL = padX + 1.dp.toPx()
+                                            val boxT = padY + 1.dp.toPx()
+                                            val boxW = r - l - 2.dp.toPx()
+                                            val boxH = bot - top - 2.dp.toPx()
+                                            drawRect(
+                                                color = mu.accent,
+                                                topLeft = Offset(boxL, boxT),
+                                                size = Size(boxW, boxH)
+                                            )
+                                            drawRect(
+                                                color = mu.accent2,
+                                                topLeft = Offset(boxL, boxT),
+                                                size = Size(boxW, 3.dp.toPx())
                                             )
                                         }
                                         else -> {

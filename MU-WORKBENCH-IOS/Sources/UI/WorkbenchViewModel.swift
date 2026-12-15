@@ -91,6 +91,17 @@ final class WorkbenchViewModel: ObservableObject {
     @Published var updateBusy: Bool = false
     private var didAutoCheckOnLaunch = false
 
+    // 微教务
+    @Published var jwglSub: JwglSub = .exam
+    @Published var jwglBusy: Bool = false
+    @Published var jwglActionBusy: Bool = false
+    @Published var jwglRoundMsg: String = ""
+    @Published var jwglActiveRoundId: String? = nil
+    @Published var jwglRoundDroppable: [JwSelectedCourse] = []
+    @Published var jwglCandidates: [JwCandidateCourse] = []
+    @Published var jwglCandidateCat: String = "xx"
+    @Published var jwglCandidateQuery: String = ""
+
     private var timerCancellable: AnyCancellable? = nil
 
     init() {
@@ -699,5 +710,187 @@ final class WorkbenchViewModel: ObservableObject {
         } catch {
             if manual { showToast("检查更新失败：\(error.localizedDescription)", isError: true) }
         }
+    }
+
+    // MARK: - 微教务
+
+    func bindAndSyncJwgl(user: String, pwd: String) async {
+        let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !u.isEmpty, !pwd.isEmpty else {
+            showToast("请填写教务系统账号与密码", isError: true)
+            return
+        }
+        state.timetable.user = u
+        state.timetable.pwd = pwd
+        state.jwgl.lastError = ""
+        saveState()
+        await syncJwglAll(manual: true)
+    }
+
+    func syncJwglAll(manual: Bool = false) async {
+        let u = state.timetable.user.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pwd = state.timetable.pwd
+        guard !u.isEmpty, !pwd.isEmpty else {
+            if manual { showToast("请先绑定教务系统账号与密码", isError: true) }
+            return
+        }
+        guard !jwglBusy else { return }
+        jwglBusy = true
+        defer { jwglBusy = false }
+        do {
+            let cur = state.jwgl
+            let res = try await BuptNetworkClients.jwSyncAll(
+                user: u, pwd: pwd,
+                examTerm: cur.selectedExamTerm,
+                examType: cur.selectedExamType,
+                gradeTerm: cur.selectedGradeTerm,
+                gradeMode: cur.gradeShowMode,
+                courseTerm: cur.selectedCourseTerm
+            )
+            state.jwgl.profile = res.profile
+            state.jwgl.terms = res.terms
+            state.jwgl.selectedExamTerm = res.examTerm
+            state.jwgl.exams = res.exams
+            state.jwgl.grades = res.grades
+            state.jwgl.selectedCourseTerm = res.courseTerm
+            state.jwgl.selectedCourses = res.selectedCourses
+            state.jwgl.rounds = res.rounds
+            state.jwgl.lastSync = Int64(Date().timeIntervalSince1970 * 1000)
+            state.jwgl.lastError = ""
+            jwglRoundMsg = res.roundStatusMsg
+            saveState()
+            if manual { showToast("微教务已同步：\(res.exams.count) 场考试 · \(res.selectedCourses.count) 门课") }
+        } catch {
+            state.jwgl.lastError = error.localizedDescription
+            saveState()
+            if manual { showToast(error.localizedDescription, isError: true) }
+        }
+    }
+
+    func refreshJwglExams(term: String, examType: String) async {
+        guard !jwglBusy else { return }
+        jwglBusy = true
+        defer { jwglBusy = false }
+        do {
+            let res = try await BuptNetworkClients.jwFetchExams(user: state.timetable.user, pwd: state.timetable.pwd, term: term, examType: examType)
+            state.jwgl.selectedExamTerm = res.selectedTerm
+            state.jwgl.selectedExamType = examType
+            state.jwgl.exams = res.items
+            saveState()
+        } catch {
+            showToast("考试查询失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func refreshJwglGrades(term: String, showMode: String) async {
+        guard !jwglBusy else { return }
+        jwglBusy = true
+        defer { jwglBusy = false }
+        do {
+            let res = try await BuptNetworkClients.jwFetchGrades(user: state.timetable.user, pwd: state.timetable.pwd, term: term, showMode: showMode)
+            state.jwgl.selectedGradeTerm = term
+            state.jwgl.gradeShowMode = showMode
+            state.jwgl.grades = res.items
+            saveState()
+        } catch {
+            showToast("成绩查询失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func refreshJwglSelection(term: String) async {
+        guard !jwglBusy else { return }
+        jwglBusy = true
+        defer { jwglBusy = false }
+        do {
+            let res = try await BuptNetworkClients.jwFetchSelection(user: state.timetable.user, pwd: state.timetable.pwd, term: term)
+            state.jwgl.selectedCourseTerm = res.selectedTerm
+            state.jwgl.selectedCourses = res.selectedCourses
+            state.jwgl.rounds = res.rounds
+            jwglRoundMsg = res.statusMsg
+            saveState()
+        } catch {
+            showToast("选课数据刷新失败：\(error.localizedDescription)", isError: true)
+        }
+    }
+
+    func enterJwglRound(_ round: JwSelectRound) async {
+        guard !jwglActionBusy else { return }
+        jwglActionBusy = true
+        defer { jwglActionBusy = false }
+        do {
+            jwglRoundDroppable = try await BuptNetworkClients.jwEnterRoundDroppable(user: state.timetable.user, pwd: state.timetable.pwd, roundId: round.id)
+            jwglActiveRoundId = round.id
+            showToast("已进入「\(round.name)」")
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func searchJwglCandidates(categoryKey: String, keyword: String) async {
+        guard let roundId = jwglActiveRoundId else { return }
+        jwglActionBusy = true
+        jwglCandidateCat = categoryKey
+        jwglCandidateQuery = keyword
+        defer { jwglActionBusy = false }
+        do {
+            jwglCandidates = try await BuptNetworkClients.jwSearchCandidates(user: state.timetable.user, pwd: state.timetable.pwd, roundId: roundId, categoryKey: categoryKey, keyword: keyword)
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func dropJwglCourse(_ course: JwSelectedCourse) async {
+        guard let roundId = jwglActiveRoundId, !course.jx0404id.isEmpty else { return }
+        jwglActionBusy = true
+        defer { jwglActionBusy = false }
+        do {
+            let (ok, msg) = try await BuptNetworkClients.jwDropCourse(user: state.timetable.user, pwd: state.timetable.pwd, roundId: roundId, jx0404id: course.jx0404id)
+            showToast(msg, isError: !ok)
+            if ok {
+                jwglRoundDroppable = try await BuptNetworkClients.jwEnterRoundDroppable(user: state.timetable.user, pwd: state.timetable.pwd, roundId: roundId)
+            }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func addJwglCourse(_ cand: JwCandidateCourse) async {
+        guard let roundId = jwglActiveRoundId else { return }
+        jwglActionBusy = true
+        defer { jwglActionBusy = false }
+        do {
+            let (ok, msg) = try await BuptNetworkClients.jwAddCourse(user: state.timetable.user, pwd: state.timetable.pwd, roundId: roundId, categoryKey: cand.categoryKey, jx0404id: cand.jx0404id)
+            showToast(msg, isError: !ok)
+            if ok {
+                jwglRoundDroppable = try await BuptNetworkClients.jwEnterRoundDroppable(user: state.timetable.user, pwd: state.timetable.pwd, roundId: roundId)
+            }
+        } catch {
+            showToast(error.localizedDescription, isError: true)
+        }
+    }
+
+    func addExamToTodo(_ exam: JwExamItem) {
+        guard !exam.startDate.isEmpty else {
+            showToast("该考试暂无具体日期", isError: true)
+            return
+        }
+        let title = "考试：\(exam.courseName)"
+        if state.todos.contains(where: { $0.title == title && $0.date == exam.startDate }) {
+            showToast("该考试已在待办中")
+            return
+        }
+        let noteParts = [exam.timeText, exam.room.isEmpty ? nil : "考场：\(exam.room)", exam.campus.isEmpty ? nil : exam.campus].compactMap { $0 }
+        let todo = TodoItem(
+            id: "ex_\(Int(Date().timeIntervalSince1970 * 1000))",
+            title: title,
+            type: .once,
+            date: exam.startDate,
+            priority: .high,
+            tag: "考试",
+            remindTime: exam.startTime,
+            note: noteParts.joined(separator: " · ")
+        )
+        upsertTodo(todo)
+        showToast("已将「\(title)」加入待办")
     }
 }

@@ -3,6 +3,7 @@ import UserNotifications
 
 final class MuAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        MuFontLoader.registerAll()
         UNUserNotificationCenter.current().delegate = self
         return true
     }
@@ -29,6 +30,7 @@ struct MuWorkbenchApp: App {
             )
 
             WorkbenchShellView(vm: vm)
+                .font(mu.bodyFont(14))
                 .environment(\.muColors, mu)
                 .preferredColorScheme(vm.state.settings.theme == .oled ? .dark : nil)
                 .onChange(of: scenePhase) { phase in

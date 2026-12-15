@@ -133,6 +133,36 @@ struct MuPageBackground: View {
                         )
                     }
                     .ignoresSafeArea()
+                case .construct:
+                    GeometryReader { geo in
+                        let w = geo.size.width
+                        let h = geo.size.height
+                        ZStack {
+                            Path { p in
+                                p.move(to: CGPoint(x: w * 0.58, y: 0))
+                                p.addLine(to: CGPoint(x: w, y: 0))
+                                p.addLine(to: CGPoint(x: w, y: h * 0.34))
+                                p.addLine(to: CGPoint(x: w * 0.32, y: h * 0.16))
+                                p.closeSubpath()
+                            }
+                            .fill(mu.accent.opacity(mu.isDark ? 0.14 : 0.11))
+
+                            Circle()
+                                .fill(mu.accent2.opacity(mu.isDark ? 0.11 : 0.14))
+                                .frame(width: w * 0.48, height: w * 0.48)
+                                .position(x: w * 0.82, y: h * 0.76)
+
+                            Path { p in
+                                p.move(to: CGPoint(x: 0, y: h * 0.72))
+                                p.addLine(to: CGPoint(x: w * 0.62, y: h * 0.88))
+                                p.addLine(to: CGPoint(x: w * 0.58, y: h * 0.94))
+                                p.addLine(to: CGPoint(x: 0, y: h * 0.79))
+                                p.closeSubpath()
+                            }
+                            .fill(mu.ink.opacity(mu.isDark ? 0.10 : 0.08))
+                        }
+                    }
+                    .ignoresSafeArea()
                 default:
                     EmptyView()
                 }
@@ -199,8 +229,13 @@ struct MuCard<Content: View>: View {
             }
         )
         .overlay(alignment: .topTrailing) {
-            if showCornerAccent && mu.skin != .ios {
-                if mu.skin == .p5r {
+            if showCornerAccent && (mu.skin != .ios || mu.style == .construct) {
+                if mu.style == .construct {
+                    HStack(alignment: .top, spacing: 0) {
+                        Rectangle().fill(mu.accent2).frame(width: 14, height: 4)
+                        Rectangle().fill(mu.accent).frame(width: 10, height: 10)
+                    }
+                } else if mu.skin == .p5r {
                     Path { p in
                         p.move(to: CGPoint(x: 0, y: 0))
                         p.addLine(to: CGPoint(x: 16, y: 0))
@@ -218,7 +253,7 @@ struct MuCard<Content: View>: View {
             }
         }
 
-        if (mu.skin == .p5r || mu.style == .brutal) && mu.hardShadowDp > 0 {
+        if (mu.skin == .p5r || mu.style == .brutal || mu.style == .construct) && mu.hardShadowDp > 0 {
             let shCol = (borderColor != nil && mu.skin == .p5r) ? borderColor! : mu.hardShadowColor
             cardBody
                 .background(
@@ -266,6 +301,30 @@ struct MuSectionHeader: View {
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(mu.ink3)
                         .lineLimit(1)
+                }
+            } else if mu.style == .construct {
+                HStack(spacing: 0) {
+                    Rectangle().fill(mu.accent).frame(width: 8, height: 24)
+                    Text(title)
+                        .font(.system(size: 13.5, weight: .black))
+                        .tracking(1)
+                        .foregroundColor(mu.paper)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 3)
+                        .background(mu.ink)
+                }
+                Rectangle()
+                    .fill(mu.ink)
+                    .frame(height: 2)
+                    .frame(maxWidth: .infinity)
+                if let badge, !badge.isEmpty {
+                    Text(badge)
+                        .font(.system(size: 11, weight: .black))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(mu.accent)
+                        .overlay(Rectangle().stroke(mu.ink, lineWidth: 1.5))
                 }
             } else if mu.style == .brutal {
                 Text(title)
@@ -360,6 +419,7 @@ struct MuSegmentedRow<T: Hashable>: View {
         let radius: CGFloat = {
             switch mu.style {
             case .brutal: return 10
+            case .construct: return 0
             case .minimal: return 0
             case .clay: return 999
             case .glass: return 14
@@ -374,6 +434,7 @@ struct MuSegmentedRow<T: Hashable>: View {
         let bg: Color = {
             switch mu.style {
             case .brutal: return mu.surface1
+            case .construct: return mu.surface2
             case .minimal: return .clear
             case .glass: return Color.white.opacity(mu.isDark ? 0.10 : 0.35)
             case .oled: return mu.surface2
@@ -393,6 +454,7 @@ struct MuSegmentedRow<T: Hashable>: View {
                 let itemRadius: CGFloat = {
                     switch mu.style {
                     case .brutal: return 7
+                    case .construct: return 0
                     case .minimal: return 2
                     case .clay: return 999
                     case .glass: return 11
@@ -408,6 +470,7 @@ struct MuSegmentedRow<T: Hashable>: View {
                     if mu.style == .minimal { return .clear }
                     if isOn {
                         if mu.style == .brutal { return mu.accent2 }
+                        if mu.style == .construct { return mu.accent }
                         if mu.style == .glass { return Color.white.opacity(mu.isDark ? 0.24 : 0.85) }
                         if mu.style == .oled { return mu.accent.opacity(0.22) }
                         if mu.skin == .p5r { return mu.accent }
@@ -419,6 +482,7 @@ struct MuSegmentedRow<T: Hashable>: View {
                 let txtColor: Color = {
                     if isOn {
                         if mu.style == .brutal { return mu.ink }
+                        if mu.style == .construct { return .white }
                         if mu.style == .oled { return mu.accent2 }
                         if mu.skin == .p5r { return .white }
                         if mu.skin == .p3r { return mu.p3Deep }
@@ -442,6 +506,8 @@ struct MuSegmentedRow<T: Hashable>: View {
                             Group {
                                 if isOn && mu.style == .brutal {
                                     RoundedRectangle(cornerRadius: itemRadius).stroke(mu.ink, lineWidth: 2)
+                                } else if isOn && mu.style == .construct {
+                                    Rectangle().stroke(mu.line, lineWidth: 1.5)
                                 } else if isOn && mu.style == .minimal {
                                     VStack { Spacer(); Rectangle().fill(mu.ink).frame(height: 2) }
                                 }
@@ -457,6 +523,8 @@ struct MuSegmentedRow<T: Hashable>: View {
             Group {
                 if mu.style == .brutal {
                     RoundedRectangle(cornerRadius: radius).stroke(mu.ink, lineWidth: 2)
+                } else if mu.style == .construct {
+                    Rectangle().stroke(mu.line, lineWidth: 2)
                 } else if mu.style == .glass {
                     RoundedRectangle(cornerRadius: radius).stroke(Color.white.opacity(mu.isDark ? 0.22 : 0.60), lineWidth: 1)
                 } else if mu.style == .minimal {
@@ -509,6 +577,7 @@ struct TodoCardRow: View {
             switch mu.style {
             case .minimal: return 3
             case .brutal: return 6
+            case .construct: return 0
             default:
                 switch mu.skin {
                 case .ios: return 999
@@ -517,8 +586,8 @@ struct TodoCardRow: View {
                 }
             }
         }()
-        let chkBorderW: CGFloat = (mu.style == .minimal) ? 1 : ((mu.style == .brutal || mu.skin == .p5r) ? 2 : 1.5)
-        let chkBorderCol: Color = isDone ? mu.accent : ((mu.style == .brutal || mu.skin == .p5r) ? mu.ink : mu.ink3)
+        let chkBorderW: CGFloat = (mu.style == .minimal) ? 1 : ((mu.style == .brutal || mu.style == .construct || mu.skin == .p5r) ? 2 : 1.5)
+        let chkBorderCol: Color = isDone ? mu.accent : ((mu.style == .brutal || mu.style == .construct || mu.skin == .p5r) ? mu.ink : mu.ink3)
 
         MuCard(
             backgroundColor: isDone ? mu.paper2 : mu.surface1,

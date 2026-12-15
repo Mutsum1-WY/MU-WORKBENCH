@@ -122,6 +122,7 @@ private fun ClockPane(vm: WorkbenchViewModel) {
                         }
                         Text(
                             "%02d:%02d".format(mins, secs),
+                            fontFamily = mu.numFont,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Black,
                             fontStyle = if (mu.skin != UiSkin.IOS) FontStyle.Italic else FontStyle.Normal,
@@ -175,6 +176,7 @@ private fun ClockPane(vm: WorkbenchViewModel) {
                     val cs = (sw.elapsedMs % 1000) / 10
                     Text(
                         "%02d:%02d.%02d".format(totalSec / 60, totalSec % 60, cs),
+                        fontFamily = mu.numFont,
                         fontSize = 30.sp, fontWeight = FontWeight.Black, color = mu.ink
                     )
                     Spacer(Modifier.height(10.dp))
@@ -187,7 +189,7 @@ private fun ClockPane(vm: WorkbenchViewModel) {
                 } else {
                     val m = sw.cdLeftSec / 60
                     val s = sw.cdLeftSec % 60
-                    Text("%02d:%02d".format(m, s), fontSize = 30.sp, fontWeight = FontWeight.Black, color = mu.ink)
+                    Text("%02d:%02d".format(m, s), fontFamily = mu.numFont, fontSize = 30.sp, fontWeight = FontWeight.Black, color = mu.ink)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(5, 10, 20, 45).forEach { mins ->
@@ -223,6 +225,7 @@ private fun ClockHeroCard(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     "%02d:%02d:%02d".format(nowTime.hour, nowTime.minute, nowTime.second),
+                    fontFamily = mu.numFont,
                     fontSize = 32.sp,
                     fontWeight = FontWeight.Black,
                     fontStyle = if (mu.skin != UiSkin.IOS) FontStyle.Italic else FontStyle.Normal,

@@ -38,6 +38,7 @@ import com.mu.workbench.ui.components.MuSectionHeader
 import com.mu.workbench.ui.components.MuSegmentedRow
 import com.mu.workbench.ui.theme.LocalMuColors
 import com.mu.workbench.ui.theme.muTactileClickable
+import com.mu.workbench.ui.theme.muThemeFontSpec
 import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +108,7 @@ fun SettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeStyle.entries.forEach { ts ->
                             val on = state.settings.theme == ts
+                            val fSpec = muThemeFontSpec(ts)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -122,7 +124,26 @@ fun SettingsScreen(
                                     vm.updateState { s -> s.copy(settings = s.settings.copy(theme = ts)) }
                                 })
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(ts.label, fontWeight = FontWeight.Bold, color = mu.ink, fontSize = 14.sp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = ts.label,
+                                            fontFamily = fSpec.display,
+                                            fontWeight = FontWeight.Bold,
+                                            color = mu.ink,
+                                            fontSize = 14.5.sp
+                                        )
+                                        Text(
+                                            text = fSpec.label,
+                                            fontFamily = fSpec.num,
+                                            fontSize = 10.sp,
+                                            color = if (on) mu.accentInk else mu.ink3,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(ts.desc, fontSize = 11.5.sp, color = mu.ink3)
                                 }
                             }

@@ -309,6 +309,7 @@ fun TodayScreen(vm: WorkbenchViewModel) {
                             Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 52.dp)) {
                                 Text(
                                     cls.startTime,
+                                    fontFamily = mu.numFont,
                                     fontWeight = FontWeight.Black,
                                     fontStyle = if (mu.skin != UiSkin.IOS) FontStyle.Italic else FontStyle.Normal,
                                     style = androidx.compose.ui.text.TextStyle(fontFeatureSettings = "tnum"),
@@ -320,6 +321,7 @@ fun TodayScreen(vm: WorkbenchViewModel) {
                                 )
                                 Text(
                                     cls.endTime,
+                                    fontFamily = mu.numFont,
                                     fontSize = 10.5.sp,
                                     lineHeight = 14.sp,
                                     maxLines = 1,
@@ -975,6 +977,7 @@ private fun TodayHeroCard(
     when (mu.style) {
         ThemeStyle.BENTO -> BentoHero(monthDay, subLine, doneCount, totalCount, animPct, pomoCount, onNewTodo)
         ThemeStyle.BRUTAL -> BrutalHero(monthDay, subLine, doneCount, totalCount, animPct, pomoCount, onNewTodo)
+        ThemeStyle.CONSTRUCT -> ConstructHero(monthDay, subLine, doneCount, totalCount, animPct, pomoCount, onNewTodo)
         ThemeStyle.MINIMAL -> MinimalHero(monthDay, subLine, doneCount, totalCount, animPct, pomoCount, onNewTodo)
         ThemeStyle.GLASS, ThemeStyle.CLAY, ThemeStyle.OLED -> SoftHero(monthDay, subLine, doneCount, totalCount, animPct, pomoCount, onNewTodo)
         else -> LegacyTodayHeroCard(monthDay, subLine, doneCount, totalCount, animPct, pomoCount, onNewTodo)
@@ -1023,6 +1026,7 @@ private fun BentoHero(
                         Text(
                             text = monthDay,
                             color = Color.White,
+                            fontFamily = mu.numFont,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.Black,
                             letterSpacing = (-0.5).sp
@@ -1062,6 +1066,7 @@ private fun BentoHero(
                             Text(
                                 text = "$doneCount/$totalCount",
                                 color = mu.ink,
+                                fontFamily = mu.numFont,
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Black,
                                 style = UiTextStyle(fontFeatureSettings = "tnum")
@@ -1082,6 +1087,7 @@ private fun BentoHero(
                         Text(
                             text = "$pomoCount 个番茄",
                             color = mu.ink,
+                            fontFamily = mu.displayFont,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.Black,
                             style = UiTextStyle(fontFeatureSettings = "tnum")
@@ -1108,9 +1114,185 @@ private fun BentoHero(
                 Text(
                     text = "剩余 $remainCount 项",
                     color = ctaFg.copy(alpha = 0.7f),
+                    fontFamily = mu.numFont,
                     fontSize = 12.sp,
                     style = UiTextStyle(fontFeatureSettings = "tnum")
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConstructHero(
+    monthDay: String,
+    subLine: String,
+    doneCount: Int,
+    totalCount: Int,
+    animPct: Float,
+    pomoCount: Int,
+    onNewTodo: () -> Unit
+) {
+    val mu = LocalMuColors.current
+    val pctInt = (animPct.coerceIn(0f, 1f) * 100f).toInt()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(end = 5.dp, bottom = 5.dp)
+            .drawBehind {
+                val s = 5.dp.toPx()
+                drawRect(mu.hardShadowColor, topLeft = Offset(s, s), size = size)
+            }
+            .background(mu.surface1)
+            .border(2.5.dp, mu.line)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // 顶部构成主义黑红工业通栏
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(mu.chrome)
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .background(mu.accent)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "CONSTRUCT // 今日工作台",
+                    color = mu.chromeInk,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 1.5.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .background(mu.accent2)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                ) {
+                    Text(
+                        text = "$pctInt%",
+                        color = Color(0xFF111111),
+                        fontFamily = mu.numFont,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Black,
+                        style = UiTextStyle(fontFeatureSettings = "tnum")
+                    )
+                }
+            }
+
+            // 主体：左红纵梁 + 右斜切红楔背景 + 大字号排版
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .drawBehind {
+                        val wedge = Path().apply {
+                            moveTo(size.width * 0.62f, 0f)
+                            lineTo(size.width, 0f)
+                            lineTo(size.width, size.height)
+                            lineTo(size.width * 0.78f, size.height)
+                            close()
+                        }
+                        drawPath(wedge, mu.accent.copy(alpha = if (mu.isDark) 0.22f else 0.14f))
+                        drawRect(mu.accent, topLeft = Offset.Zero, size = Size(6.dp.toPx(), size.height))
+                    }
+                    .padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 14.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = monthDay,
+                                color = mu.ink,
+                                fontFamily = mu.numFont,
+                                fontSize = 31.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = (-0.5).sp
+                            )
+                            Text(
+                                text = subLine,
+                                color = mu.ink2,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        // 锐角红黑进度印章
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 3.dp, bottom = 3.dp)
+                                .drawBehind {
+                                    val s = 3.dp.toPx()
+                                    drawRect(mu.accent, topLeft = Offset(s, s), size = size)
+                                }
+                                .background(mu.ink)
+                                .border(2.dp, mu.line)
+                                .padding(horizontal = 11.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "$doneCount/$totalCount",
+                                color = mu.paper,
+                                fontFamily = mu.numFont,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Black,
+                                style = UiTextStyle(fontFeatureSettings = "tnum")
+                            )
+                        }
+                    }
+
+                    // 工业锐角进度条
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(14.dp)
+                            .background(mu.surface2)
+                            .border(2.dp, mu.line)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animPct.coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .background(mu.accent)
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(modifier = Modifier.size(8.dp).background(mu.accent2))
+                            Text(
+                                text = "今日专注 $pomoCount 个番茄",
+                                color = mu.ink,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Black
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 3.dp, bottom = 3.dp)
+                                .drawBehind {
+                                    val s = 3.dp.toPx()
+                                    drawRect(mu.ink, topLeft = Offset(s, s), size = size)
+                                }
+                                .background(mu.accent)
+                                .border(2.dp, mu.line)
+                                .muTactileClickable(onClick = onNewTodo)
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Rounded.Add, null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(3.dp))
+                                Text("新建任务", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.5.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -1154,7 +1336,7 @@ private fun BrutalHero(
                         Text("TODAY", color = mu.accent2, fontSize = 10.sp, fontWeight = FontWeight.Black)
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(monthDay, color = mu.ink, fontSize = 30.sp, fontWeight = FontWeight.Black)
+                    Text(monthDay, color = mu.ink, fontFamily = mu.numFont, fontSize = 30.sp, fontWeight = FontWeight.Black)
                     Text(subLine, color = mu.ink2, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 val statShape = RoundedCornerShape(8.dp)
@@ -1174,6 +1356,7 @@ private fun BrutalHero(
                     Text(
                         text = "$doneCount/$totalCount",
                         color = Color(0xFF111111),
+                        fontFamily = mu.numFont,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Black,
                         style = UiTextStyle(fontFeatureSettings = "tnum")
@@ -1264,6 +1447,7 @@ private fun MinimalHero(
             Text(
                 text = monthDay,
                 color = mu.ink,
+                fontFamily = mu.numFont,
                 fontSize = 34.sp,
                 fontWeight = FontWeight.Light,
                 letterSpacing = (-1).sp,
@@ -1272,6 +1456,7 @@ private fun MinimalHero(
             Text(
                 text = "$doneCount/$totalCount",
                 color = mu.ink,
+                fontFamily = mu.numFont,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 style = UiTextStyle(fontFeatureSettings = "tnum")
@@ -1337,7 +1522,7 @@ private fun SoftHero(
             Column(modifier = Modifier.weight(1f)) {
                 MuChip("TODAY", mu.accentSoft, mu.accentInk)
                 Spacer(Modifier.height(4.dp))
-                Text(monthDay, color = mu.ink, fontSize = 26.sp, fontWeight = FontWeight.Black)
+                Text(monthDay, color = mu.ink, fontFamily = mu.numFont, fontSize = 26.sp, fontWeight = FontWeight.Black)
                 Text(subLine, color = mu.ink2, fontSize = 12.sp)
             }
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(60.dp)) {
@@ -1358,6 +1543,7 @@ private fun SoftHero(
                 Text(
                     text = "$doneCount/$totalCount",
                     color = mu.ink,
+                    fontFamily = mu.numFont,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold,
                     style = UiTextStyle(fontFeatureSettings = "tnum")

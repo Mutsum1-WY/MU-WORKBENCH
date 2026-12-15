@@ -2,7 +2,7 @@ import Foundation
 import SwiftUI
 
 enum MainTab: Int, CaseIterable, Identifiable {
-    case today = 0, calendar, focus, news, course, weijian
+    case today = 0, calendar, focus, news, course, weijian, jwgl
     var id: Int { rawValue }
 
     var label: String {
@@ -13,6 +13,7 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .news: return "资讯"
         case .course: return "课程"
         case .weijian: return "味鉴"
+        case .jwgl: return "微教务"
         }
     }
 
@@ -24,6 +25,20 @@ enum MainTab: Int, CaseIterable, Identifiable {
         case .news: return "newspaper.fill"
         case .course: return "book.fill"
         case .weijian: return "fork.knife"
+        case .jwgl: return "graduationcap.fill"
+        }
+    }
+}
+
+enum JwglSub: Int, CaseIterable, Identifiable {
+    case exam = 0, grade, select
+    var id: Int { rawValue }
+
+    var label: String {
+        switch self {
+        case .exam: return "考试安排"
+        case .grade: return "成绩查询"
+        case .select: return "课程退补选"
         }
     }
 }
@@ -50,7 +65,7 @@ enum CourseSub: Int, CaseIterable, Identifiable {
 }
 
 enum ThemeStyle: String, CaseIterable, Codable, Identifiable {
-    case p5r, p3r, ios, minimal, glass, bento, brutal, clay, oled
+    case p5r, p3r, ios, minimal, glass, bento, brutal, clay, oled, construct
     var id: String { rawValue }
 
     var label: String {
@@ -64,6 +79,7 @@ enum ThemeStyle: String, CaseIterable, Codable, Identifiable {
         case .brutal: return "新粗野 · 撞色硬投影"
         case .clay: return "黏土 · 蓬松立体"
         case .oled: return "暗黑 · 纯黑微光"
+        case .construct: return "构成主义 · 先锋海报"
         }
     }
 
@@ -78,6 +94,7 @@ enum ThemeStyle: String, CaseIterable, Codable, Identifiable {
         case .brutal: return "粗黑描边、硬投影与高饱和撞色，视觉冲击力强、年轻化。"
         case .clay: return "蓬松立体的大圆角、双层阴影与柔美糖果色，亲和有趣。"
         case .oled: return "纯黑底色、微光层级与低眩光强调色；始终深色，OLED 省电。"
+        case .construct: return "苏俄先锋海报美学：报刊米白底纸、朱红炭黑几何色块、斜切构图与锐角边框。"
         }
     }
 }
@@ -124,6 +141,7 @@ enum AccentStyle: String, CaseIterable, Codable, Identifiable {
         case .brutal: return 0xFF3D7F
         case .clay: return 0x7C6CF2
         case .oled: return 0x0A84FF
+        case .construct: return 0xD62828
         }
     }
 
@@ -139,6 +157,7 @@ enum AccentStyle: String, CaseIterable, Codable, Identifiable {
         case .brutal: return "撞色粉（默认）"
         case .clay: return "薰衣草（默认）"
         case .oled: return "夜光蓝（默认）"
+        case .construct: return "先锋红（默认）"
         }
     }
 }
@@ -601,6 +620,107 @@ struct SettingsState: Codable, Equatable {
     var kOut: Double = 0.15
 }
 
+struct JwStudentProfile: Codable, Equatable {
+    var name: String = ""
+    var studentId: String = ""
+    var college: String = ""
+    var major: String = ""
+    var className: String = ""
+}
+
+struct JwExamItem: Codable, Identifiable, Equatable {
+    var id: String
+    var courseCode: String = ""
+    var courseName: String = ""
+    var classNo: String = ""
+    var teacher: String = ""
+    var timeText: String = ""
+    var startDate: String = ""
+    var startTime: String = ""
+    var endTime: String = ""
+    var campus: String = ""
+    var building: String = ""
+    var room: String = ""
+    var seatNo: String = ""
+    var ticketNo: String = ""
+    var arrangeType: String = ""
+    var examMethod: String = ""
+    var deferred: String = ""
+    var remark: String = ""
+}
+
+struct JwGradeItem: Codable, Identifiable, Equatable {
+    var id: String
+    var term: String = ""
+    var courseCode: String = ""
+    var courseName: String = ""
+    var groupName: String = ""
+    var scoreText: String = ""
+    var scoreNum: Double? = nil
+    var scoreFlag: String = ""
+    var credit: Double = 0.0
+    var hours: Double = 0.0
+    var gpa: Double? = nil
+    var retakeTerm: String = ""
+    var examMode: String = ""
+    var courseAttr: String = ""
+    var courseNature: String = ""
+}
+
+struct JwSelectRound: Codable, Identifiable, Equatable {
+    var id: String
+    var term: String = ""
+    var name: String = ""
+    var timeRange: String = ""
+    var enterUrl: String = ""
+}
+
+struct JwSelectedCourse: Codable, Identifiable, Equatable {
+    var id: String
+    var term: String = ""
+    var courseCode: String = ""
+    var courseName: String = ""
+    var teacher: String = ""
+    var hours: Double = 0.0
+    var credit: Double = 0.0
+    var attr: String = ""
+    var nature: String = ""
+    var exemptListen: String = ""
+    var studyType: String = ""
+    var jx0404id: String = ""
+}
+
+struct JwCandidateCourse: Identifiable, Equatable {
+    var id: String { jx0404id }
+    var jx0404id: String
+    var courseCode: String = ""
+    var courseName: String = ""
+    var teacher: String = ""
+    var credit: Double = 0.0
+    var hours: Double = 0.0
+    var timeText: String = ""
+    var room: String = ""
+    var remainCount: Int = 0
+    var conflictText: String = ""
+    var categoryKey: String = "xx"
+}
+
+struct JwglCacheState: Codable, Equatable {
+    var profile: JwStudentProfile = JwStudentProfile()
+    var terms: [String] = []
+    var selectedExamTerm: String = ""
+    var selectedExamType: String = ""
+    var exams: [JwExamItem] = []
+    var selectedGradeTerm: String = ""
+    var gradeShowMode: String = "max"
+    var grades: [JwGradeItem] = []
+    var selectedCourseTerm: String = ""
+    var selectedCourses: [JwSelectedCourse] = []
+    var rounds: [JwSelectRound] = []
+    var lastSync: Int64 = 0
+    var lastError: String = ""
+}
+
 struct WorkbenchState: Codable, Equatable {
     var todos: [TodoItem] = []
     var projects: [ProjectCard] = []
@@ -615,4 +735,55 @@ struct WorkbenchState: Codable, Equatable {
     var hw: HwArchiveState = HwArchiveState()
     var bonus: BonusState = BonusState()
     var zz: ZzState = ZzState()
+    var jwgl: JwglCacheState = JwglCacheState()
+
+    init(
+        todos: [TodoItem] = [],
+        projects: [ProjectCard] = [],
+        settings: SettingsState = SettingsState(),
+        holidayManual: [String: HolidayEntry] = [:],
+        holidayCache: [String: [String: HolidayEntry]] = [:],
+        todayPomos: Int = 0,
+        todayPomoDate: String = "",
+        timetable: TimetableConfig = TimetableConfig(),
+        ucloud: UcloudConfig = UcloudConfig(),
+        portal: PortalConfig = PortalConfig(),
+        hw: HwArchiveState = HwArchiveState(),
+        bonus: BonusState = BonusState(),
+        zz: ZzState = ZzState(),
+        jwgl: JwglCacheState = JwglCacheState()
+    ) {
+        self.todos = todos
+        self.projects = projects
+        self.settings = settings
+        self.holidayManual = holidayManual
+        self.holidayCache = holidayCache
+        self.todayPomos = todayPomos
+        self.todayPomoDate = todayPomoDate
+        self.timetable = timetable
+        self.ucloud = ucloud
+        self.portal = portal
+        self.hw = hw
+        self.bonus = bonus
+        self.zz = zz
+        self.jwgl = jwgl
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        todos = try c.decodeIfPresent([TodoItem].self, forKey: .todos) ?? []
+        projects = try c.decodeIfPresent([ProjectCard].self, forKey: .projects) ?? []
+        settings = try c.decodeIfPresent(SettingsState.self, forKey: .settings) ?? SettingsState()
+        holidayManual = try c.decodeIfPresent([String: HolidayEntry].self, forKey: .holidayManual) ?? [:]
+        holidayCache = try c.decodeIfPresent([String: [String: HolidayEntry]].self, forKey: .holidayCache) ?? [:]
+        todayPomos = try c.decodeIfPresent(Int.self, forKey: .todayPomos) ?? 0
+        todayPomoDate = try c.decodeIfPresent(String.self, forKey: .todayPomoDate) ?? ""
+        timetable = try c.decodeIfPresent(TimetableConfig.self, forKey: .timetable) ?? TimetableConfig()
+        ucloud = try c.decodeIfPresent(UcloudConfig.self, forKey: .ucloud) ?? UcloudConfig()
+        portal = try c.decodeIfPresent(PortalConfig.self, forKey: .portal) ?? PortalConfig()
+        hw = try c.decodeIfPresent(HwArchiveState.self, forKey: .hw) ?? HwArchiveState()
+        bonus = try c.decodeIfPresent(BonusState.self, forKey: .bonus) ?? BonusState()
+        zz = try c.decodeIfPresent(ZzState.self, forKey: .zz) ?? ZzState()
+        jwgl = try c.decodeIfPresent(JwglCacheState.self, forKey: .jwgl) ?? JwglCacheState()
+    }
 }

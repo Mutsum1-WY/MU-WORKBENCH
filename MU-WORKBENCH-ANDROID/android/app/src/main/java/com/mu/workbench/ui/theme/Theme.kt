@@ -16,7 +16,9 @@ import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -25,13 +27,208 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mu.workbench.R
 import com.mu.workbench.data.AccentStyle
 import com.mu.workbench.data.ThemeStyle
 
 enum class UiSkin { P5R, P3R, IOS }
+
+/**
+ * 10 套主题专属字体家族（全开源 SIL OFL / 阿里妈妈免费商用字体），
+ * 避免“换汤不换药”的割裂感，让每个主题拥有完整的视觉与排版语言。
+ */
+object MuFonts {
+    val SmileySans: FontFamily = FontFamily(
+        Font(R.font.font_smiley_sans, FontWeight.Normal),
+        Font(R.font.font_smiley_sans, FontWeight.Medium),
+        Font(R.font.font_smiley_sans, FontWeight.SemiBold),
+        Font(R.font.font_smiley_sans, FontWeight.Bold),
+        Font(R.font.font_smiley_sans, FontWeight.ExtraBold),
+        Font(R.font.font_smiley_sans, FontWeight.Black)
+    )
+    val AlimamaShuHei: FontFamily = FontFamily(
+        Font(R.font.font_alimama_shuhei, FontWeight.Normal),
+        Font(R.font.font_alimama_shuhei, FontWeight.Medium),
+        Font(R.font.font_alimama_shuhei, FontWeight.SemiBold),
+        Font(R.font.font_alimama_shuhei, FontWeight.Bold),
+        Font(R.font.font_alimama_shuhei, FontWeight.ExtraBold),
+        Font(R.font.font_alimama_shuhei, FontWeight.Black)
+    )
+    val RussoOne: FontFamily = FontFamily(
+        Font(R.font.font_russo_one, FontWeight.Normal),
+        Font(R.font.font_russo_one, FontWeight.Medium),
+        Font(R.font.font_russo_one, FontWeight.SemiBold),
+        Font(R.font.font_russo_one, FontWeight.Bold),
+        Font(R.font.font_russo_one, FontWeight.ExtraBold),
+        Font(R.font.font_russo_one, FontWeight.Black)
+    )
+    val ZcoolKuaiLe: FontFamily = FontFamily(
+        Font(R.font.font_zcool_kuaile, FontWeight.Normal),
+        Font(R.font.font_zcool_kuaile, FontWeight.Medium),
+        Font(R.font.font_zcool_kuaile, FontWeight.SemiBold),
+        Font(R.font.font_zcool_kuaile, FontWeight.Bold),
+        Font(R.font.font_zcool_kuaile, FontWeight.ExtraBold),
+        Font(R.font.font_zcool_kuaile, FontWeight.Black)
+    )
+    val ZcoolXiaoWei: FontFamily = FontFamily(
+        Font(R.font.font_zcool_xiaowei, FontWeight.Normal),
+        Font(R.font.font_zcool_xiaowei, FontWeight.Medium),
+        Font(R.font.font_zcool_xiaowei, FontWeight.SemiBold),
+        Font(R.font.font_zcool_xiaowei, FontWeight.Bold),
+        Font(R.font.font_zcool_xiaowei, FontWeight.ExtraBold),
+        Font(R.font.font_zcool_xiaowei, FontWeight.Black)
+    )
+    val ZcoolHuangYou: FontFamily = FontFamily(
+        Font(R.font.font_zcool_huangyou, FontWeight.Normal),
+        Font(R.font.font_zcool_huangyou, FontWeight.Medium),
+        Font(R.font.font_zcool_huangyou, FontWeight.SemiBold),
+        Font(R.font.font_zcool_huangyou, FontWeight.Bold),
+        Font(R.font.font_zcool_huangyou, FontWeight.ExtraBold),
+        Font(R.font.font_zcool_huangyou, FontWeight.Black)
+    )
+    val ChakraPetch: FontFamily = FontFamily(
+        Font(R.font.font_chakra_petch_semibold, FontWeight.Normal),
+        Font(R.font.font_chakra_petch_semibold, FontWeight.Medium),
+        Font(R.font.font_chakra_petch_semibold, FontWeight.SemiBold),
+        Font(R.font.font_chakra_petch_bold, FontWeight.Bold),
+        Font(R.font.font_chakra_petch_bold, FontWeight.ExtraBold),
+        Font(R.font.font_chakra_petch_bold, FontWeight.Black),
+        Font(R.font.font_chakra_petch_bold_italic, FontWeight.Bold, FontStyle.Italic),
+        Font(R.font.font_chakra_petch_bold_italic, FontWeight.ExtraBold, FontStyle.Italic),
+        Font(R.font.font_chakra_petch_bold_italic, FontWeight.Black, FontStyle.Italic)
+    )
+    val JetBrainsMono: FontFamily = FontFamily(
+        Font(R.font.font_jetbrains_mono_medium, FontWeight.Normal),
+        Font(R.font.font_jetbrains_mono_medium, FontWeight.Medium),
+        Font(R.font.font_jetbrains_mono_medium, FontWeight.SemiBold),
+        Font(R.font.font_jetbrains_mono_bold, FontWeight.Bold),
+        Font(R.font.font_jetbrains_mono_bold, FontWeight.ExtraBold),
+        Font(R.font.font_jetbrains_mono_bold, FontWeight.Black)
+    )
+    val SpaceGrotesk: FontFamily = FontFamily(
+        Font(R.font.font_space_grotesk_medium, FontWeight.Normal),
+        Font(R.font.font_space_grotesk_medium, FontWeight.Medium),
+        Font(R.font.font_space_grotesk_medium, FontWeight.SemiBold),
+        Font(R.font.font_space_grotesk_bold, FontWeight.Bold),
+        Font(R.font.font_space_grotesk_bold, FontWeight.ExtraBold),
+        Font(R.font.font_space_grotesk_bold, FontWeight.Black)
+    )
+    val Outfit: FontFamily = FontFamily(
+        Font(R.font.font_outfit_light, FontWeight.Light),
+        Font(R.font.font_outfit_light, FontWeight.Normal),
+        Font(R.font.font_outfit_medium, FontWeight.Medium),
+        Font(R.font.font_outfit_medium, FontWeight.SemiBold),
+        Font(R.font.font_outfit_medium, FontWeight.Bold),
+        Font(R.font.font_outfit_medium, FontWeight.ExtraBold),
+        Font(R.font.font_outfit_medium, FontWeight.Black)
+    )
+    val Fredoka: FontFamily = FontFamily(
+        Font(R.font.font_fredoka_semibold, FontWeight.Normal),
+        Font(R.font.font_fredoka_semibold, FontWeight.Medium),
+        Font(R.font.font_fredoka_semibold, FontWeight.SemiBold),
+        Font(R.font.font_fredoka_semibold, FontWeight.Bold),
+        Font(R.font.font_fredoka_semibold, FontWeight.ExtraBold),
+        Font(R.font.font_fredoka_semibold, FontWeight.Black)
+    )
+    val Playfair: FontFamily = FontFamily(
+        Font(R.font.font_playfair_semibold, FontWeight.Normal),
+        Font(R.font.font_playfair_semibold, FontWeight.Medium),
+        Font(R.font.font_playfair_semibold, FontWeight.SemiBold),
+        Font(R.font.font_playfair_semibold, FontWeight.Bold),
+        Font(R.font.font_playfair_semibold, FontWeight.ExtraBold),
+        Font(R.font.font_playfair_semibold, FontWeight.Black)
+    )
+}
+
+@Immutable
+data class MuThemeFontSpec(
+    val display: FontFamily,
+    val body: FontFamily,
+    val num: FontFamily,
+    val label: String,
+    val bodyLetterSpacing: TextUnit = 0.sp
+)
+
+fun muThemeFontSpec(style: ThemeStyle): MuThemeFontSpec = when (style) {
+    ThemeStyle.P5R -> MuThemeFontSpec(
+        display = MuFonts.SmileySans,
+        body = MuFonts.SmileySans,
+        num = MuFonts.SmileySans,
+        label = "得意黑 · 斜切锐角",
+        bodyLetterSpacing = 0.2.sp
+    )
+    ThemeStyle.P3R -> MuThemeFontSpec(
+        display = MuFonts.ChakraPetch,
+        body = MuFonts.ChakraPetch,
+        num = MuFonts.ChakraPetch,
+        label = "Chakra Petch · 科幻棱角",
+        bodyLetterSpacing = 0.3.sp
+    )
+    ThemeStyle.IOS -> MuThemeFontSpec(
+        display = FontFamily.Default,
+        body = FontFamily.Default,
+        num = FontFamily.Default,
+        label = "系统原生 · 无衬线"
+    )
+    ThemeStyle.MINIMAL -> MuThemeFontSpec(
+        display = MuFonts.ZcoolXiaoWei,
+        body = MuFonts.ZcoolXiaoWei,
+        num = MuFonts.Playfair,
+        label = "站酷小薇 + Playfair · 杂志衬线",
+        bodyLetterSpacing = 0.5.sp
+    )
+    ThemeStyle.GLASS -> MuThemeFontSpec(
+        display = MuFonts.Outfit,
+        body = MuFonts.Outfit,
+        num = MuFonts.Outfit,
+        label = "Outfit · 轻盈空气几何",
+        bodyLetterSpacing = 0.35.sp
+    )
+    ThemeStyle.BENTO -> MuThemeFontSpec(
+        display = MuFonts.SpaceGrotesk,
+        body = MuFonts.SpaceGrotesk,
+        num = MuFonts.SpaceGrotesk,
+        label = "Space Grotesk · 现代几何"
+    )
+    ThemeStyle.BRUTAL -> MuThemeFontSpec(
+        display = MuFonts.ZcoolKuaiLe,
+        body = MuFonts.ZcoolKuaiLe,
+        num = MuFonts.SpaceGrotesk,
+        label = "站酷快乐 + Space Grotesk · 街头波普",
+        bodyLetterSpacing = 0.2.sp
+    )
+    ThemeStyle.CLAY -> MuThemeFontSpec(
+        display = MuFonts.ZcoolHuangYou,
+        body = MuFonts.ZcoolHuangYou,
+        num = MuFonts.Fredoka,
+        label = "站酷庆科黄油 + Fredoka · 圆润软萌",
+        bodyLetterSpacing = 0.25.sp
+    )
+    ThemeStyle.OLED -> MuThemeFontSpec(
+        display = MuFonts.JetBrainsMono,
+        body = MuFonts.JetBrainsMono,
+        num = MuFonts.JetBrainsMono,
+        label = "JetBrains Mono · 极客等宽",
+        bodyLetterSpacing = 0.2.sp
+    )
+    ThemeStyle.CONSTRUCT -> MuThemeFontSpec(
+        display = MuFonts.AlimamaShuHei,
+        body = MuFonts.AlimamaShuHei,
+        num = MuFonts.RussoOne,
+        label = "阿里妈妈数黑 + Russo One · 先锋工业",
+        bodyLetterSpacing = 0.15.sp
+    )
+}
 
 @Immutable
 data class MuColors(
@@ -66,7 +263,12 @@ data class MuColors(
     val hardShadowColor: Color,
     val cardRadius: Dp,
     val cardBorderWidth: Dp,
-    val hardShadowDp: Dp
+    val hardShadowDp: Dp,
+    val displayFont: FontFamily = FontFamily.Default,
+    val bodyFont: FontFamily = FontFamily.Default,
+    val numFont: FontFamily = FontFamily.Default,
+    val fontLabel: String = "系统原生",
+    val bodyLetterSpacing: TextUnit = 0.sp
 )
 
 val LocalMuColors = staticCompositionLocalOf {
@@ -94,6 +296,7 @@ fun buildMuColors(style: ThemeStyle, accentStyle: AccentStyle, isDark: Boolean):
             ThemeStyle.BRUTAL -> Triple(Color(0xFFFF3D7F), Color(0xFFFFE600), Color(0xFFC2185B))
             ThemeStyle.CLAY -> Triple(Color(0xFF7C6CF2), Color(0xFFFF9EC7), Color(0xFF5A4BD1))
             ThemeStyle.OLED -> Triple(Color(0xFF0A84FF), Color(0xFF64D2FF), Color(0xFF0060DF))
+            ThemeStyle.CONSTRUCT -> Triple(Color(0xFFD62828), Color(0xFFE8A317), Color(0xFF9E1818))
         }
         AccentStyle.RED -> Triple(Color(0xFFE4002B), Color(0xFFFF5C70), Color(0xFFB3001F))
         AccentStyle.CYAN -> Triple(Color(0xFF0D7F86), Color(0xFF14B8A6), Color(0xFF09575C))
@@ -108,7 +311,7 @@ fun buildMuColors(style: ThemeStyle, accentStyle: AccentStyle, isDark: Boolean):
     val p3Pink = Color(0xFFFD77D9)
     val p3Deep = Color(0xFF031F64)
 
-    return when (style) {
+    val baseColors = when (style) {
         ThemeStyle.IOS -> if (!isDark) {
             MuColors(
                 style = style, skin = skin, isDark = false,
@@ -379,7 +582,71 @@ fun buildMuColors(style: ThemeStyle, accentStyle: AccentStyle, isDark: Boolean):
             hardShadowColor = Color.Transparent,
             cardRadius = 16.dp, cardBorderWidth = 0.75.dp, hardShadowDp = 0.dp
         )
+
+        ThemeStyle.CONSTRUCT -> if (!isDark) {
+            MuColors(
+                style = style, skin = skin, isDark = false,
+                accent = acc, accent2 = acc2, accent3 = acc3,
+                accentInk = acc3, accentSoft = acc.copy(alpha = 0.15f),
+                paper = Color(0xFFF1E8D6), paper2 = Color(0xFFE5D8BE),
+                surface1 = Color(0xFFFBF6EA), surface2 = Color(0xFFEFE4CE), surface3 = Color(0xFFDFD1B4),
+                ink = Color(0xFF111111), ink2 = Color(0xFF2B2723), ink3 = Color(0xFF645D52),
+                line = Color(0xFF111111), line2 = Color(0x66111111),
+                chrome = Color(0xFF111111), chrome2 = Color(0xFF23201D), chromeInk = Color(0xFFFBF6EA), chromeSoft = Color(0xFFD2C4A8),
+                p3Cyan = p3Cyan, p3Pink = p3Pink, p3Deep = p3Deep,
+                ok = Color(0xFF1E7E46), warn = Color(0xFFD98A00), danger = Color(0xFFC81D25),
+                hardShadowColor = Color(0xFF111111),
+                cardRadius = 0.dp, cardBorderWidth = 2.5.dp, hardShadowDp = 4.dp
+            )
+        } else {
+            MuColors(
+                style = style, skin = skin, isDark = true,
+                accent = acc, accent2 = acc2, accent3 = acc3,
+                accentInk = acc2, accentSoft = acc.copy(alpha = 0.22f),
+                paper = Color(0xFF131210), paper2 = Color(0xFF1D1B18),
+                surface1 = Color(0xFF1A1816), surface2 = Color(0xFF26231F), surface3 = Color(0xFF342F29),
+                ink = Color(0xFFF5EDDC), ink2 = Color(0xFFD4C9B3), ink3 = Color(0xFF8E8473),
+                line = Color(0xFFD8CCB4), line2 = Color(0x66D8CCB4),
+                chrome = Color(0xFF0D0C0B), chrome2 = Color(0xFF1A1816), chromeInk = Color(0xFFF5EDDC), chromeSoft = Color(0xFFA89E8B),
+                p3Cyan = p3Cyan, p3Pink = p3Pink, p3Deep = p3Deep,
+                ok = Color(0xFF34C77B), warn = Color(0xFFF0B429), danger = Color(0xFFFF4D4F),
+                hardShadowColor = acc,
+                cardRadius = 0.dp, cardBorderWidth = 2.5.dp, hardShadowDp = 4.dp
+            )
+        }
     }
+    val fontSpec = muThemeFontSpec(style)
+    return baseColors.copy(
+        displayFont = fontSpec.display,
+        bodyFont = fontSpec.body,
+        numFont = fontSpec.num,
+        fontLabel = fontSpec.label,
+        bodyLetterSpacing = fontSpec.bodyLetterSpacing
+    )
+}
+
+fun buildMuTypography(mu: MuColors): Typography {
+    val base = Typography()
+    val d = mu.displayFont
+    val b = mu.bodyFont
+    val ls = mu.bodyLetterSpacing
+    return Typography(
+        displayLarge = base.displayLarge.copy(fontFamily = d),
+        displayMedium = base.displayMedium.copy(fontFamily = d),
+        displaySmall = base.displaySmall.copy(fontFamily = d),
+        headlineLarge = base.headlineLarge.copy(fontFamily = d),
+        headlineMedium = base.headlineMedium.copy(fontFamily = d),
+        headlineSmall = base.headlineSmall.copy(fontFamily = d),
+        titleLarge = base.titleLarge.copy(fontFamily = d),
+        titleMedium = base.titleMedium.copy(fontFamily = d),
+        titleSmall = base.titleSmall.copy(fontFamily = d),
+        bodyLarge = base.bodyLarge.copy(fontFamily = b, letterSpacing = ls),
+        bodyMedium = base.bodyMedium.copy(fontFamily = b, letterSpacing = ls),
+        bodySmall = base.bodySmall.copy(fontFamily = b, letterSpacing = ls),
+        labelLarge = base.labelLarge.copy(fontFamily = d),
+        labelMedium = base.labelMedium.copy(fontFamily = b, letterSpacing = ls),
+        labelSmall = base.labelSmall.copy(fontFamily = b, letterSpacing = ls)
+    )
 }
 
 object MuMotion {
@@ -522,14 +789,23 @@ fun MuWorkbenchTheme(
     )
 
     val themeIndication = remember(mu) { MuThemeIndication(mu) }
+    val muTypography = remember(mu.style) { buildMuTypography(mu) }
 
     CompositionLocalProvider(LocalMuColors provides mu) {
         MaterialTheme(
             colorScheme = m3,
+            typography = muTypography,
             shapes = shapes
         ) {
-            CompositionLocalProvider(LocalIndication provides themeIndication) {
-                content()
+            ProvideTextStyle(
+                value = TextStyle(
+                    fontFamily = mu.bodyFont,
+                    letterSpacing = mu.bodyLetterSpacing
+                )
+            ) {
+                CompositionLocalProvider(LocalIndication provides themeIndication) {
+                    content()
+                }
             }
         }
     }

@@ -1900,4 +1900,528 @@ enum BuptNetworkClients {
         }
         return rawList
     }
+
+    // MARK: - 6. 微教务（学籍 · 考试 · 成绩 · 退补选）
+
+    struct JwGradeSummary {
+        let count: Int
+        let totalCredits: Double
+        let weightedAvgScore: Double
+        let weightedGpa: Double
+    }
+
+    struct JwSyncAllResult {
+        let profile: JwStudentProfile
+        let terms: [String]
+        let examTerm: String
+        let exams: [JwExamItem]
+        let grades: [JwGradeItem]
+        let courseTerm: String
+        let selectedCourses: [JwSelectedCourse]
+        let rounds: [JwSelectRound]
+        let roundStatusMsg: String
+    }
+
+    private static func jwAuthedGet(_ path: String, jar: HostCookieJar) async throws -> String {
+        let r = try await jwHttpFollow(url: "\(jwBase)\(path)", jar: jar)
+        guard r.code == 200 else { throw BuptClientError.message("教务接口返回 HTTP \(r.code)") }
+        if jwIsLoginPage(r.body) { throw BuptClientError.message("教务登录态已失效，请重新同步") }
+        return r.body
+    }
+
+    private static func jwAuthedPost(_ path: String, params: [String: String], jar: HostCookieJar) async throws -> String {
+        let r = try await jwHttpFollow(url: "\(jwBase)\(path)", method: "POST", jar: jar, body: formEncode(params))
+        guard r.code == 200 else { throw BuptClientError.message("教务接口返回 HTTP \(r.code)") }
+        if jwIsLoginPage(r.body) { throw BuptClientError.message("教务登录态已失效，请重新同步") }
+        return r.body
+    }
+
+    private static func parseJwSelectOptions(_ html: String, name: String) -> ([String], String) {
+        guard let inner = regexFirstGroup(#"<select[^>]*name\s*=\s*["']\#(name)["'][^>]*>([\s\S]*?)</select>"#.replacingOccurrences(of: "\\#(name)", with: name), in: html, caseInsensitive: true) else {
+            return ([], "")
+        }
+        var out: [String] = []
+        var sel = ""
+        for m in regexMatches(#"<option([^>]*)>([\s\S]*?)</option>"#, in: inner, caseInsensitive: true) {
+            let attrs = Range(m.range(at: 1), in: inner).map { String(inner[$0]) } ?? ""
+            let body = Range(m.range(at: 2), in: inner).map { stripHtml(String(inner[$0])) } ?? ""
+            let val = regexFirstGroup(#"value\s*=\s*["']([^"']*)["']"#, in: attrs, caseInsensitive: true)?.trimmingCharacters(in: .whitespaces) ?? body
+            if !val.isEmpty {
+                out.append(val)
+                if attrs.localizedCaseInsensitiveContains("selected") && sel.isEmpty { sel = val }
+            }
+        }
+        return (out, sel)
+    }
+
+    private static func extractJwTable(_ html: String, id: String? = nil) -> (headers: [String], rows: [[String]], rowHtmls: [String]) {
+        var tbl = ""
+        if let id, let found = regexFirstGroup(#"<table[^>]*id\s*=\s*["']"# + id + #"["'][^>]*>([\s\S]*?)</table>"#, in: html, caseInsensitive: true) {
+            tbl = found
+        } else if let found = regexFirstGroup(#"<table[^>]*id\s*=\s*["']dataList["'][^>]*>([\s\S]*?)</table>"#, in: html, caseInsensitive: true) {
+            tbl = found
+        } else if let found = regexFirstGroup(#"<table[^>]*class\s*=\s*["'][^"']*Nsb_r_list[^"']*["'][^>]*>([\s\S]*?)</table>"#, in: html, caseInsensitive: true) {
+            tbl = found
+        }
+        if tbl.isEmpty { return ([], [], []) }
+
+        let trs = regexMatches(#"<tr[^>]*>([\s\S]*?)</tr>"#, in: tbl, caseInsensitive: true)
+        if trs.isEmpty { return ([], [], []) }
+
+        func parseCells(_ rowStr: String) -> [String] {
+            regexMatches(#"<(t[hd])[^>]*>([\s\S]*?)</\1>"#, in: rowStr, caseInsensitive: true).map { m in
+                guard let r = Range(m.range(at: 2), in: rowStr) else { return "" }
+                return stripHtml(String(rowStr[r]))
+            }
+        }
+
+        let headStr = Range(trs[0].range(at: 1), in: tbl).map { String(tbl[$0]) } ?? ""
+        let headers = parseCells(headStr)
+        var rows: [[String]] = []
+        var rowHtmls: [String] = []
+        for i in 1..<trs.count {
+            let rawRow = Range(trs[i].range(at: 1), in: tbl).map { String(tbl[$0]) } ?? ""
+            let cells = parseCells(rawRow)
+            if cells.isEmpty { continue }
+            let joined = cells.joined()
+            if joined.contains("未查询到数据") || joined.contains("没有找到") { continue }
+            if cells.count == 1 && headers.count > 1 { continue }
+            rows.append(cells)
+            rowHtmls.append(rawRow)
+        }
+        return (headers, rows, rowHtmls)
+    }
+
+    private static func jwColIndex(_ headers: [String], _ keys: String...) -> Int {
+        for k in keys {
+            if let idx = headers.firstIndex(where: { $0.caseInsensitiveCompare(k) == .orderedSame }) { return idx }
+        }
+        for k in keys {
+            if let idx = headers.firstIndex(where: { $0.localizedCaseInsensitiveContains(k) }) { return idx }
+        }
+        return -1
+    }
+
+    private static func cellAt(_ row: [String], _ idx: Int) -> String {
+        (idx >= 0 && idx < row.count) ? row[idx].trimmingCharacters(in: .whitespacesAndNewlines) : ""
+    }
+
+    static func parseJwProfileHtml(_ html: String) -> JwStudentProfile {
+        var pairs: [String: String] = [:]
+        for tr in regexMatches(#"<tr[^>]*>([\s\S]*?)</tr>"#, in: html, caseInsensitive: true) {
+            let rowStr = Range(tr.range(at: 1), in: html).map { String(html[$0]) } ?? ""
+            let cells = regexMatches(#"<(?:td|th)[^>]*>([\s\S]*?)</(?:td|th)>"#, in: rowStr, caseInsensitive: true).map { m in
+                Range(m.range(at: 1), in: rowStr).map { stripHtml(String(rowStr[$0])) } ?? ""
+            }
+            var i = 0
+            while i + 1 < cells.count {
+                let k = cells[i].trimmingCharacters(in: CharacterSet(charactersIn: "：: "))
+                let v = cells[i + 1].trimmingCharacters(in: .whitespacesAndNewlines)
+                if !k.isEmpty && !v.isEmpty && pairs[k] == nil { pairs[k] = v }
+                i += 2
+            }
+        }
+        return JwStudentProfile(
+            name: pairs["姓名"] ?? "",
+            studentId: pairs["学号"] ?? "",
+            college: !(pairs["学院"] ?? "").isEmpty ? (pairs["学院"] ?? "") : (pairs["院系"] ?? ""),
+            major: !(pairs["校内专业"] ?? "").isEmpty ? (pairs["校内专业"] ?? "") : (pairs["部颁专业名称"] ?? ""),
+            className: pairs["班级"] ?? ""
+        )
+    }
+
+    private static func extractExamDateTime(_ timeText: String) -> (String, String, String) {
+        if let m = regexMatches(#"(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s*[~至-]\s*(?:\d{4}-\d{2}-\d{2}\s+)?(\d{2}:\d{2})"#, in: timeText).first,
+           let r1 = Range(m.range(at: 1), in: timeText),
+           let r2 = Range(m.range(at: 2), in: timeText),
+           let r3 = Range(m.range(at: 3), in: timeText) {
+            return (String(timeText[r1]), String(timeText[r2]), String(timeText[r3]))
+        }
+        let dOnly = regexFirstGroup(#"(\d{4}-\d{2}-\d{2})"#, in: timeText) ?? ""
+        return (dOnly, "", "")
+    }
+
+    static func parseJwExamsHtml(_ html: String) -> [JwExamItem] {
+        let tbl = extractJwTable(html, id: "dataList")
+        if tbl.headers.isEmpty { return [] }
+        let iCode = jwColIndex(tbl.headers, "课程编号")
+        let iName = jwColIndex(tbl.headers, "课程名称")
+        let iClassNo = jwColIndex(tbl.headers, "课序号")
+        let iTeacher = jwColIndex(tbl.headers, "授课教师", "教师")
+        let iTime = jwColIndex(tbl.headers, "考试时间")
+        let iCampus = jwColIndex(tbl.headers, "考场所在校区", "校区")
+        let iBuilding = jwColIndex(tbl.headers, "考场所在教学楼", "教学楼")
+        let iAttr = jwColIndex(tbl.headers, "排考属性")
+        let iRoom = jwColIndex(tbl.headers, "考试地点", "考场")
+        let iSeat = jwColIndex(tbl.headers, "座位号")
+        let iTicket = jwColIndex(tbl.headers, "准考证号")
+        let iMethod = jwColIndex(tbl.headers, "考试方式")
+        let iDeferred = jwColIndex(tbl.headers, "是否缓考")
+        let iRemark = jwColIndex(tbl.headers, "备注")
+
+        var out: [JwExamItem] = []
+        for (idx, row) in tbl.rows.enumerated() {
+            let name = cellAt(row, iName)
+            if name.isEmpty { continue }
+            let code = cellAt(row, iCode)
+            let timeTxt = cellAt(row, iTime)
+            let (sDate, sTime, eTime) = extractExamDateTime(timeTxt)
+            out.append(JwExamItem(
+                id: "\(code)_\(cellAt(row, iClassNo))_\(idx)",
+                courseCode: code,
+                courseName: name,
+                classNo: cellAt(row, iClassNo),
+                teacher: cellAt(row, iTeacher),
+                timeText: timeTxt,
+                startDate: sDate,
+                startTime: sTime,
+                endTime: eTime,
+                campus: cellAt(row, iCampus),
+                building: cellAt(row, iBuilding),
+                room: cellAt(row, iRoom),
+                seatNo: cellAt(row, iSeat),
+                ticketNo: cellAt(row, iTicket),
+                arrangeType: cellAt(row, iAttr),
+                examMethod: cellAt(row, iMethod),
+                deferred: cellAt(row, iDeferred),
+                remark: cellAt(row, iRemark)
+            ))
+        }
+        return out
+    }
+
+    static func parseJwGradesHtml(_ html: String) -> [JwGradeItem] {
+        let tbl = extractJwTable(html, id: "dataList")
+        if tbl.headers.isEmpty { return [] }
+        let iTerm = jwColIndex(tbl.headers, "开课学期")
+        let iCode = jwColIndex(tbl.headers, "课程编号")
+        let iName = jwColIndex(tbl.headers, "课程名称")
+        let iGroup = jwColIndex(tbl.headers, "分组名")
+        let iScore = jwColIndex(tbl.headers, "成绩")
+        let iFlag = jwColIndex(tbl.headers, "成绩标识")
+        let iCredit = jwColIndex(tbl.headers, "学分")
+        let iHours = jwColIndex(tbl.headers, "总学时", "学时")
+        let iGpa = jwColIndex(tbl.headers, "绩点")
+        let iRetake = jwColIndex(tbl.headers, "补重学期")
+        let iMode = jwColIndex(tbl.headers, "考核方式")
+        let iAttr = jwColIndex(tbl.headers, "课程属性")
+        let iNature = jwColIndex(tbl.headers, "课程性质")
+
+        var out: [JwGradeItem] = []
+        for (idx, row) in tbl.rows.enumerated() {
+            let name = cellAt(row, iName)
+            if name.isEmpty { continue }
+            let code = cellAt(row, iCode)
+            let term = cellAt(row, iTerm)
+            let sTxt = cellAt(row, iScore)
+            out.append(JwGradeItem(
+                id: "\(term)_\(code)_\(idx)",
+                term: term,
+                courseCode: code,
+                courseName: name,
+                groupName: cellAt(row, iGroup),
+                scoreText: sTxt,
+                scoreNum: Double(sTxt),
+                scoreFlag: cellAt(row, iFlag),
+                credit: Double(cellAt(row, iCredit)) ?? 0.0,
+                hours: Double(cellAt(row, iHours)) ?? 0.0,
+                gpa: Double(cellAt(row, iGpa)),
+                retakeTerm: cellAt(row, iRetake),
+                examMode: cellAt(row, iMode),
+                courseAttr: cellAt(row, iAttr),
+                courseNature: cellAt(row, iNature)
+            ))
+        }
+        return out
+    }
+
+    static func jwComputeGradeSummary(_ items: [JwGradeItem]) -> JwGradeSummary {
+        var totalCredits = 0.0
+        var wScoreCredits = 0.0
+        var wScoreSum = 0.0
+        var wGpaCredits = 0.0
+        var wGpaSum = 0.0
+        for item in items where item.credit > 0 {
+            totalCredits += item.credit
+            if let s = item.scoreNum {
+                wScoreCredits += item.credit
+                wScoreSum += s * item.credit
+            }
+            if let g = item.gpa {
+                wGpaCredits += item.credit
+                wGpaSum += g * item.credit
+            }
+        }
+        return JwGradeSummary(
+            count: items.count,
+            totalCredits: totalCredits,
+            weightedAvgScore: wScoreCredits > 0 ? (wScoreSum / wScoreCredits) : 0.0,
+            weightedGpa: wGpaCredits > 0 ? (wGpaSum / wGpaCredits) : 0.0
+        )
+    }
+
+    static func parseJwSelectedCoursesHtml(_ html: String, term: String) -> [JwSelectedCourse] {
+        let tbl = extractJwTable(html, id: "dataList")
+        if tbl.headers.isEmpty { return [] }
+        let iName = jwColIndex(tbl.headers, "课程名称")
+        let iCode = jwColIndex(tbl.headers, "课程编号", "课程号")
+        let iTeacher = jwColIndex(tbl.headers, "上课老师", "授课教师", "教师")
+        let iHours = jwColIndex(tbl.headers, "总学时", "学时")
+        let iCredit = jwColIndex(tbl.headers, "学分")
+        let iAttr = jwColIndex(tbl.headers, "课程属性")
+        let iNature = jwColIndex(tbl.headers, "课程性质")
+        let iExempt = jwColIndex(tbl.headers, "是否免听")
+        let iStudy = jwColIndex(tbl.headers, "修读类型")
+
+        var out: [JwSelectedCourse] = []
+        for (idx, row) in tbl.rows.enumerated() {
+            let name = cellAt(row, iName)
+            if name.isEmpty { continue }
+            let code = cellAt(row, iCode)
+            let raw = idx < tbl.rowHtmls.count ? tbl.rowHtmls[idx] : ""
+            let jxId = regexFirstGroup(#"(?:xstkOper|tkOper)\s*\(\s*['"]([^'"]+)['"]"#, in: raw, caseInsensitive: true)
+                ?? regexFirstGroup(#"jx0404id\s*=\s*['"]?([^'"&\s]+)"#, in: raw, caseInsensitive: true)
+                ?? ""
+            out.append(JwSelectedCourse(
+                id: "\(term)_\(code)_\(idx)",
+                term: term,
+                courseCode: code,
+                courseName: name,
+                teacher: cellAt(row, iTeacher),
+                hours: Double(cellAt(row, iHours)) ?? 0.0,
+                credit: Double(cellAt(row, iCredit)) ?? 0.0,
+                attr: cellAt(row, iAttr),
+                nature: cellAt(row, iNature),
+                exemptListen: cellAt(row, iExempt),
+                studyType: cellAt(row, iStudy),
+                jx0404id: jxId
+            ))
+        }
+        return out
+    }
+
+    static func parseJwRoundsHtml(_ html: String) -> [JwSelectRound] {
+        let tbl = extractJwTable(html, id: "tbKxkc")
+        if tbl.headers.isEmpty { return [] }
+        var out: [JwSelectRound] = []
+        for (idx, row) in tbl.rows.enumerated() {
+            let raw = idx < tbl.rowHtmls.count ? tbl.rowHtmls[idx] : ""
+            let rid = regexFirstGroup(#"(?:jx0502zbid\s*=|jrxk\s*\(\s*['"]|comeInXkIndx\s*\(\s*['"])([^'"&)\s]+)"#, in: raw, caseInsensitive: true) ?? ""
+            let term = cellAt(row, 0)
+            let name = cellAt(row, 1)
+            let timeRange = cellAt(row, 2)
+            if !rid.isEmpty || !name.isEmpty {
+                out.append(JwSelectRound(
+                    id: rid.isEmpty ? "round_\(idx)" : rid,
+                    term: term,
+                    name: name,
+                    timeRange: timeRange,
+                    enterUrl: rid.isEmpty ? "" : "/jsxsd/xsxk/xsxk_index?jx0502zbid=\(rid)"
+                ))
+            }
+        }
+        return out
+    }
+
+    static func jwFetchExams(user: String, pwd: String, term: String = "", examType: String = "") async throws -> (terms: [String], selectedTerm: String, items: [JwExamItem]) {
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: user.trimmingCharacters(in: .whitespaces), pwd: pwd, jar: jar, trace: &trace)
+        let qHtml = try await jwAuthedGet("/jsxsd/xsks/xsksap_query", jar: jar)
+        let (terms, defTerm) = parseJwSelectOptions(qHtml, name: "xnxqid")
+        let useTerm = !term.isEmpty ? term : (!defTerm.isEmpty ? defTerm : (terms.first ?? ""))
+        if useTerm.isEmpty { return (terms, "", []) }
+        let lHtml = try await jwAuthedPost("/jsxsd/xsks/xsksap_list", params: ["xnxqid": useTerm, "xqlb": examType], jar: jar)
+        return (terms, useTerm, parseJwExamsHtml(lHtml))
+    }
+
+    static func jwFetchGrades(user: String, pwd: String, term: String = "", showMode: String = "max") async throws -> (terms: [String], items: [JwGradeItem]) {
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: user.trimmingCharacters(in: .whitespaces), pwd: pwd, jar: jar, trace: &trace)
+        let qHtml = try await jwAuthedGet("/jsxsd/kscj/cjcx_query", jar: jar)
+        let (terms, _) = parseJwSelectOptions(qHtml, name: "kksj")
+        let lHtml = try await jwAuthedPost("/jsxsd/kscj/cjcx_list", params: [
+            "kksj": term, "kcxz": "", "kcmc": "", "xsfs": showMode.isEmpty ? "max" : showMode, "sfxsbcxq": "1"
+        ], jar: jar)
+        return (terms, parseJwGradesHtml(lHtml))
+    }
+
+    static func jwFetchSelection(user: String, pwd: String, term: String = "") async throws -> (terms: [String], selectedTerm: String, selectedCourses: [JwSelectedCourse], rounds: [JwSelectRound], statusMsg: String) {
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: user.trimmingCharacters(in: .whitespaces), pwd: pwd, jar: jar, trace: &trace)
+        let qHtml = try await jwAuthedGet("/jsxsd/xkgl/xsxkjgcx", jar: jar)
+        let (terms, defTerm) = parseJwSelectOptions(qHtml, name: "xnxqid")
+        let useTerm = !term.isEmpty ? term : (!defTerm.isEmpty ? defTerm : (terms.first ?? ""))
+        var selectedCourses: [JwSelectedCourse] = []
+        if !useTerm.isEmpty {
+            let lHtml = try await jwAuthedPost("/jsxsd/xkgl/loadXsxkjgList", params: ["xnxqid": useTerm], jar: jar)
+            selectedCourses = parseJwSelectedCoursesHtml(lHtml, term: useTerm)
+        }
+        let rHtml = try await jwAuthedGet("/jsxsd/xsxk/xklc_list", jar: jar)
+        let rounds = parseJwRoundsHtml(rHtml)
+        var msg = ""
+        if rounds.isEmpty {
+            if let idxHtml = try? await jwAuthedGet("/jsxsd/xsxk/xsxk_index", jar: jar), stripHtml(idxHtml).contains("未开放选课") {
+                msg = "当前未开放选课（教务系统提示）"
+            } else {
+                msg = "当前暂无开放的选课 / 退补选轮次"
+            }
+        }
+        return (terms, useTerm, selectedCourses, rounds, msg)
+    }
+
+    static func jwEnterRoundDroppable(user: String, pwd: String, roundId: String) async throws -> [JwSelectedCourse] {
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: user.trimmingCharacters(in: .whitespaces), pwd: pwd, jar: jar, trace: &trace)
+        _ = try await jwAuthedGet("/jsxsd/xsxk/xklc_view?jx0502zbid=\(urlEncode(roundId))", jar: jar)
+        _ = try await jwAuthedGet("/jsxsd/xsxk/xsxk_index?jx0502zbid=\(urlEncode(roundId))", jar: jar)
+        let html = try await jwAuthedGet("/jsxsd/xsxkjg/comeXsxkjg", jar: jar)
+        return parseJwSelectedCoursesHtml(html, term: roundId)
+    }
+
+    static func jwSearchCandidates(user: String, pwd: String, roundId: String, categoryKey: String, keyword: String) async throws -> [JwCandidateCourse] {
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: user.trimmingCharacters(in: .whitespaces), pwd: pwd, jar: jar, trace: &trace)
+        _ = try await jwAuthedGet("/jsxsd/xsxk/xsxk_index?jx0502zbid=\(urlEncode(roundId))", jar: jar)
+        let ep: String = switch categoryKey {
+        case "bx": "xsxkBxxk"
+        case "gg": "xsxkGgxxkxk"
+        case "kzy": "xsxkKzyxk"
+        default: "xsxkXxxk"
+        }
+        let bodyStr = try await jwAuthedPost(
+            "/jsxsd/xsxkkc/\(ep)?kcxx=\(urlEncode(keyword.trimmingCharacters(in: .whitespaces)))&skls=&skxq=&skjc=&sfym=false&sfct=false",
+            params: ["sEcho": "1", "iDisplayStart": "0", "iDisplayLength": "40"],
+            jar: jar
+        )
+        guard let d = bodyStr.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+              let arr = root["aaData"] as? [[String: Any]] else { return [] }
+        return arr.compactMap { o in
+            let id = cleanStr(o["jx0404id"])
+            let name = stripHtml(cleanStr(o["kcmc"]))
+            if id.isEmpty || name.isEmpty { return nil }
+            return JwCandidateCourse(
+                jx0404id: id,
+                courseCode: cleanStr(o["kch"]),
+                courseName: name,
+                teacher: stripHtml(cleanStr(o["skls"])),
+                credit: (o["xf"] as? NSNumber)?.doubleValue ?? 0.0,
+                hours: (o["zxs"] as? NSNumber)?.doubleValue ?? 0.0,
+                timeText: stripHtml(cleanStr(o["sksj"])),
+                room: stripHtml(cleanStr(o["skdd"])),
+                remainCount: (o["syrs"] as? NSNumber)?.intValue ?? 0,
+                conflictText: stripHtml(cleanStr(o["ctsm"])),
+                categoryKey: categoryKey
+            )
+        }
+    }
+
+    static func jwDropCourse(user: String, pwd: String, roundId: String, jx0404id: String) async throws -> (Bool, String) {
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: user.trimmingCharacters(in: .whitespaces), pwd: pwd, jar: jar, trace: &trace)
+        _ = try await jwAuthedGet("/jsxsd/xsxk/xsxk_index?jx0502zbid=\(urlEncode(roundId))", jar: jar)
+        let resp = try await jwAuthedGet("/jsxsd/xsxkjg/xstkOper?jx0404id=\(urlEncode(jx0404id))", jar: jar)
+        return parseJwOper(resp, action: "退选")
+    }
+
+    static func jwAddCourse(user: String, pwd: String, roundId: String, categoryKey: String, jx0404id: String) async throws -> (Bool, String) {
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: user.trimmingCharacters(in: .whitespaces), pwd: pwd, jar: jar, trace: &trace)
+        _ = try await jwAuthedGet("/jsxsd/xsxk/xsxk_index?jx0502zbid=\(urlEncode(roundId))", jar: jar)
+        let oper: String = switch categoryKey {
+        case "bx": "bxxkOper"
+        case "gg": "ggxxkxkOper"
+        case "kzy": "kzyxkOper"
+        default: "xxxkOper"
+        }
+        let resp = try await jwAuthedGet("/jsxsd/xsxkkc/\(oper)?jx0404id=\(urlEncode(jx0404id))", jar: jar)
+        return parseJwOper(resp, action: "选课")
+    }
+
+    private static func parseJwOper(_ resp: String, action: String) -> (Bool, String) {
+        if let d = resp.data(using: .utf8),
+           let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+            let ok = (o["success"] as? Bool) ?? false
+            let msg = cleanStr(o["message"])
+            return (ok, msg.isEmpty ? (ok ? "\(action)成功" : "\(action)未通过") : msg)
+        }
+        let plain = stripHtml(resp)
+        return (false, plain.isEmpty ? "\(action)响应异常" : plain)
+    }
+
+    static func jwSyncAll(
+        user: String,
+        pwd: String,
+        examTerm: String = "",
+        examType: String = "",
+        gradeTerm: String = "",
+        gradeMode: String = "max",
+        courseTerm: String = ""
+    ) async throws -> JwSyncAllResult {
+        let u = user.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !u.isEmpty, !pwd.isEmpty else { throw BuptClientError.message("请填写教务系统账号和密码") }
+        let jar = HostCookieJar()
+        var trace: [String] = []
+        try await jwLoginToSession(user: u, pwd: pwd, jar: jar, trace: &trace)
+
+        let profile: JwStudentProfile = (try? await jwAuthedGet("/jsxsd/grxx/xsxx", jar: jar)).map { parseJwProfileHtml($0) } ?? JwStudentProfile()
+
+        let exQHtml = try await jwAuthedGet("/jsxsd/xsks/xsksap_query", jar: jar)
+        let (exTerms, exDefTerm) = parseJwSelectOptions(exQHtml, name: "xnxqid")
+        let useExTerm = !examTerm.isEmpty ? examTerm : (!exDefTerm.isEmpty ? exDefTerm : (exTerms.first ?? ""))
+        let exams: [JwExamItem] = useExTerm.isEmpty ? [] : parseJwExamsHtml(
+            try await jwAuthedPost("/jsxsd/xsks/xsksap_list", params: ["xnxqid": useExTerm, "xqlb": examType], jar: jar)
+        )
+
+        let grQHtml = try await jwAuthedGet("/jsxsd/kscj/cjcx_query", jar: jar)
+        let (grTerms, _) = parseJwSelectOptions(grQHtml, name: "kksj")
+        let grades = parseJwGradesHtml(
+            try await jwAuthedPost("/jsxsd/kscj/cjcx_list", params: [
+                "kksj": gradeTerm, "kcxz": "", "kcmc": "", "xsfs": gradeMode.isEmpty ? "max" : gradeMode, "sfxsbcxq": "1"
+            ], jar: jar)
+        )
+
+        let scQHtml = try await jwAuthedGet("/jsxsd/xkgl/xsxkjgcx", jar: jar)
+        let (scTerms, scDefTerm) = parseJwSelectOptions(scQHtml, name: "xnxqid")
+        let useScTerm = !courseTerm.isEmpty ? courseTerm : (!scDefTerm.isEmpty ? scDefTerm : (scTerms.first ?? ""))
+        let selectedCourses: [JwSelectedCourse] = useScTerm.isEmpty ? [] : parseJwSelectedCoursesHtml(
+            try await jwAuthedPost("/jsxsd/xkgl/loadXsxkjgList", params: ["xnxqid": useScTerm], jar: jar),
+            term: useScTerm
+        )
+
+        let rounds = parseJwRoundsHtml(try await jwAuthedGet("/jsxsd/xsxk/xklc_list", jar: jar))
+        var roundMsg = ""
+        if rounds.isEmpty {
+            if let idxHtml = try? await jwAuthedGet("/jsxsd/xsxk/xsxk_index", jar: jar), stripHtml(idxHtml).contains("未开放选课") {
+                roundMsg = "当前未开放选课（教务系统提示）"
+            } else {
+                roundMsg = "当前暂无开放的选课 / 退补选轮次"
+            }
+        }
+
+        var mergedTerms: [String] = []
+        var seen = Set<String>()
+        for t in (exTerms + scTerms + grTerms) where seen.insert(t).inserted {
+            mergedTerms.append(t)
+        }
+
+        return JwSyncAllResult(
+            profile: profile,
+            terms: mergedTerms,
+            examTerm: useExTerm,
+            exams: exams,
+            grades: grades,
+            courseTerm: useScTerm,
+            selectedCourses: selectedCourses,
+            rounds: rounds,
+            roundStatusMsg: roundMsg
+        )
+    }
 }

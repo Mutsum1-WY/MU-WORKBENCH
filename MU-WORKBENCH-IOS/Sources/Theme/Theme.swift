@@ -1,6 +1,68 @@
 import SwiftUI
+import CoreText
 
 enum UiSkin { case p5r, p3r, ios }
+
+enum MuFontLoader {
+    private static var didRegister = false
+
+    static func registerAll() {
+        guard !didRegister else { return }
+        didRegister = true
+        let urls = (Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: "fonts") ?? [])
+            + (Bundle.main.urls(forResourcesWithExtension: "ttf", subdirectory: nil) ?? [])
+        for url in urls {
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+        }
+    }
+}
+
+struct MuThemeFontSpec {
+    let displayName: String?
+    let bodyName: String?
+    let numName: String?
+    let label: String
+
+    func display(_ size: CGFloat, weight: Font.Weight = .bold) -> Font {
+        if let name = displayName { return .custom(name, size: size) }
+        return .system(size: size, weight: weight)
+    }
+
+    func body(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        if let name = bodyName { return .custom(name, size: size) }
+        return .system(size: size, weight: weight)
+    }
+
+    func num(_ size: CGFloat, weight: Font.Weight = .black) -> Font {
+        if let name = numName { return .custom(name, size: size) }
+        return .system(size: size, weight: weight)
+    }
+}
+
+func muThemeFontSpec(style: ThemeStyle) -> MuThemeFontSpec {
+    switch style {
+    case .p5r:
+        return MuThemeFontSpec(displayName: "SmileySans-Oblique", bodyName: "SmileySans-Oblique", numName: "SmileySans-Oblique", label: "得意黑 · 斜切锐角")
+    case .p3r:
+        return MuThemeFontSpec(displayName: "ChakraPetch-Bold", bodyName: "ChakraPetch-SemiBold", numName: "ChakraPetch-BoldItalic", label: "Chakra Petch · 科幻棱角")
+    case .ios:
+        return MuThemeFontSpec(displayName: nil, bodyName: nil, numName: nil, label: "系统原生 · SF Pro")
+    case .minimal:
+        return MuThemeFontSpec(displayName: "ZCOOLXiaoWei-Regular", bodyName: "ZCOOLXiaoWei-Regular", numName: "PlayfairDisplay-SemiBold", label: "站酷小薇 + Playfair · 杂志衬线")
+    case .glass:
+        return MuThemeFontSpec(displayName: "OutfitThin-Medium", bodyName: "OutfitThin-Light", numName: "OutfitThin-Medium", label: "Outfit · 轻盈空气几何")
+    case .bento:
+        return MuThemeFontSpec(displayName: "SpaceGroteskLight-Bold", bodyName: "SpaceGroteskLight-Medium", numName: "SpaceGroteskLight-Bold", label: "Space Grotesk · 现代几何")
+    case .brutal:
+        return MuThemeFontSpec(displayName: "ZCOOLKuaiLe-Regular", bodyName: "ZCOOLKuaiLe-Regular", numName: "SpaceGroteskLight-Bold", label: "站酷快乐 + Space Grotesk · 街头波普")
+    case .clay:
+        return MuThemeFontSpec(displayName: "ZCOOLQingKeHuangYou-Regular", bodyName: "ZCOOLQingKeHuangYou-Regular", numName: "FredokaLight-SemiBold", label: "站酷庆科黄油 + Fredoka · 圆润软萌")
+    case .oled:
+        return MuThemeFontSpec(displayName: "JetBrainsMono-Bold", bodyName: "JetBrainsMono-Medium", numName: "JetBrainsMono-Bold", label: "JetBrains Mono · 极客等宽")
+    case .construct:
+        return MuThemeFontSpec(displayName: "AlimamaShuHeiTi", bodyName: "AlimamaShuHeiTi", numName: "RussoOne-Regular", label: "阿里妈妈数黑 + Russo One · 先锋工业")
+    }
+}
 
 extension Color {
     init(hex: UInt32, alpha: Double = 1.0) {
@@ -52,6 +114,11 @@ struct MuColors {
     let cardRadius: CGFloat
     let cardBorderWidth: CGFloat
     let hardShadowDp: CGFloat
+
+    var fontSpec: MuThemeFontSpec { muThemeFontSpec(style: style) }
+    func displayFont(_ size: CGFloat, weight: Font.Weight = .bold) -> Font { fontSpec.display(size, weight: weight) }
+    func bodyFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font { fontSpec.body(size, weight: weight) }
+    func numFont(_ size: CGFloat, weight: Font.Weight = .black) -> Font { fontSpec.num(size, weight: weight) }
 }
 
 private struct MuColorsKey: EnvironmentKey {
@@ -84,6 +151,7 @@ func buildMuColors(style: ThemeStyle, accentStyle: AccentStyle, isDark: Bool) ->
             case .brutal: return (Color(hex: 0xFF3D7F), Color(hex: 0xFFE600), Color(hex: 0xC2185B))
             case .clay: return (Color(hex: 0x7C6CF2), Color(hex: 0xFF9EC7), Color(hex: 0x5A4BD1))
             case .oled: return (Color(hex: 0x0A84FF), Color(hex: 0x64D2FF), Color(hex: 0x0060DF))
+            case .construct: return (Color(hex: 0xD62828), Color(hex: 0xE8A317), Color(hex: 0x9E1818))
             }
         case .red: return (Color(hex: 0xE4002B), Color(hex: 0xFF5C70), Color(hex: 0xB3001F))
         case .cyan: return (Color(hex: 0x0D7F86), Color(hex: 0x14B8A6), Color(hex: 0x09575C))
@@ -363,5 +431,36 @@ func buildMuColors(style: ThemeStyle, accentStyle: AccentStyle, isDark: Bool) ->
             hardShadowColor: .clear,
             cardRadius: 16, cardBorderWidth: 0.75, hardShadowDp: 0
         )
+
+    case .construct:
+        return !isDark
+            ? MuColors(
+                style: style, skin: skin, isDark: false,
+                accent: acc, accent2: acc2, accent3: acc3,
+                accentInk: acc3, accentSoft: acc.opacity(0.15),
+                paper: Color(hex: 0xF1E8D6), paper2: Color(hex: 0xE5D8BE),
+                surface1: Color(hex: 0xFBF6EA), surface2: Color(hex: 0xEFE4CE), surface3: Color(hex: 0xDFD1B4),
+                ink: Color(hex: 0x111111), ink2: Color(hex: 0x2B2723), ink3: Color(hex: 0x645D52),
+                line: Color(hex: 0x111111), line2: Color(argb: 0x66111111),
+                chrome: Color(hex: 0x111111), chrome2: Color(hex: 0x23201D), chromeInk: Color(hex: 0xFBF6EA), chromeSoft: Color(hex: 0xD2C4A8),
+                p3Cyan: p3Cyan, p3Pink: p3Pink, p3Deep: p3Deep,
+                ok: Color(hex: 0x1E7E46), warn: Color(hex: 0xD98A00), danger: Color(hex: 0xC81D25),
+                hardShadowColor: Color(hex: 0x111111),
+                cardRadius: 0, cardBorderWidth: 2.5, hardShadowDp: 4
+            )
+            : MuColors(
+                style: style, skin: skin, isDark: true,
+                accent: acc, accent2: acc2, accent3: acc3,
+                accentInk: acc2, accentSoft: acc.opacity(0.22),
+                paper: Color(hex: 0x131210), paper2: Color(hex: 0x1D1B18),
+                surface1: Color(hex: 0x1A1816), surface2: Color(hex: 0x26231F), surface3: Color(hex: 0x342F29),
+                ink: Color(hex: 0xF5EDDC), ink2: Color(hex: 0xD4C9B3), ink3: Color(hex: 0x8E8473),
+                line: Color(hex: 0xD8CCB4), line2: Color(argb: 0x66D8CCB4),
+                chrome: Color(hex: 0x0D0C0B), chrome2: Color(hex: 0x1A1816), chromeInk: Color(hex: 0xF5EDDC), chromeSoft: Color(hex: 0xA89E8B),
+                p3Cyan: p3Cyan, p3Pink: p3Pink, p3Deep: p3Deep,
+                ok: Color(hex: 0x34C77B), warn: Color(hex: 0xF0B429), danger: Color(hex: 0xFF4D4F),
+                hardShadowColor: acc,
+                cardRadius: 0, cardBorderWidth: 2.5, hardShadowDp: 4
+            )
     }
 }

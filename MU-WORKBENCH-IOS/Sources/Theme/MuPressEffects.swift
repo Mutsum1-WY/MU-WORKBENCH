@@ -26,16 +26,16 @@ struct MuTactileButtonStyle: ButtonStyle {
             case .ios, .glass: return 0.96
             case .minimal, .oled: return 0.97
             case .bento: return 0.95
-            case .brutal: return 1.0
+            case .brutal, .construct: return 1.0
             case .clay: return 1.035
             }
         }()
         let sy: CGFloat = (p && mu.style == .clay) ? 0.93 : sx
-        let dx: CGFloat = (p && mu.style == .brutal) ? 2.5 : 0
+        let dx: CGFloat = (p && (mu.style == .brutal || mu.style == .construct)) ? 2.5 : 0
         let dy: CGFloat = {
             guard p else { return 0 }
             switch mu.style {
-            case .brutal: return 2.5
+            case .brutal, .construct: return 2.5
             case .p5r: return 1.5
             default: return 0
             }
@@ -64,6 +64,11 @@ struct MuTactileButtonStyle: ButtonStyle {
                             Color.white.opacity(mu.isDark ? 0.12 : 0.22)
                         case .brutal:
                             mu.accent2.opacity(0.22)
+                        case .construct:
+                            mu.accent.opacity(0.20)
+                                .overlay(alignment: .leading) {
+                                    Rectangle().fill(mu.accent2).frame(width: 4)
+                                }
                         case .minimal:
                             mu.ink.opacity(0.06)
                         case .oled:

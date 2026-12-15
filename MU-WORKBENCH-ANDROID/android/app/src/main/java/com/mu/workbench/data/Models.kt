@@ -11,7 +11,8 @@ enum class ThemeStyle(val key: String, val label: String, val desc: String) {
     BENTO("bento", "便当盒 · 模块网格", "大圆角模块化卡片，今日页拼贴式网格，信息密度高且井井有条。"),
     BRUTAL("brutal", "新粗野 · 撞色硬投影", "粗黑描边、硬投影与高饱和撞色，视觉冲击力强、年轻化。"),
     CLAY("clay", "黏土 · 蓬松立体", "蓬松立体的大圆角、双层阴影与柔美糖果色，亲和有趣。"),
-    OLED("oled", "暗黑 · 纯黑微光", "纯黑底色、微光层级与低眩光强调色；始终深色，OLED 省电。");
+    OLED("oled", "暗黑 · 纯黑微光", "纯黑底色、微光层级与低眩光强调色；始终深色，OLED 省电。"),
+    CONSTRUCT("construct", "构成主义 · 先锋海报", "苏俄先锋海报美学：报刊米白底纸、朱红炭黑几何色块、斜切构图与锐角边框。");
 
     companion object {
         fun fromKey(k: String?): ThemeStyle = entries.firstOrNull { it.key == k } ?: P5R
@@ -39,6 +40,7 @@ enum class AccentStyle(val key: String, val label: String, val hex: Long, val he
             ThemeStyle.BRUTAL -> 0xFFFF3D7F
             ThemeStyle.CLAY -> 0xFF7C6CF2
             ThemeStyle.OLED -> 0xFF0A84FF
+            ThemeStyle.CONSTRUCT -> 0xFFD62828
         }
         else -> hex
     }
@@ -54,6 +56,7 @@ enum class AccentStyle(val key: String, val label: String, val hex: Long, val he
             ThemeStyle.BRUTAL -> "撞色粉（默认）"
             ThemeStyle.CLAY -> "薰衣草（默认）"
             ThemeStyle.OLED -> "夜光蓝（默认）"
+            ThemeStyle.CONSTRUCT -> "先锋红（默认）"
         }
         else -> label
     }

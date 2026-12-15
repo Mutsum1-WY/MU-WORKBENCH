@@ -217,6 +217,60 @@ struct TodayScreen: View {
                     }
                 }
             }
+        case .construct:
+            MuCard(backgroundColor: mu.surface1, borderColor: mu.line, padding: 0, showCornerAccent: false) {
+                VStack(spacing: 0) {
+                    HStack(spacing: 8) {
+                        Rectangle().fill(mu.accent).frame(width: 10, height: 10)
+                        Text("CONSTRUCT // 今日工作台")
+                            .font(.system(size: 11, weight: .black))
+                            .tracking(1.4)
+                            .foregroundColor(mu.chromeInk)
+                        Spacer()
+                        Text("\(pct)%")
+                            .font(.system(size: 11, weight: .black))
+                            .foregroundColor(Color(hex: 0x111111))
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 2)
+                            .background(mu.accent2)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(mu.chrome)
+
+                    HStack(spacing: 0) {
+                        Rectangle().fill(mu.accent).frame(width: 6)
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(dateStr.uppercased())
+                                    .font(.system(size: 11, weight: .black))
+                                    .foregroundColor(mu.ink2)
+                                Text(timeStr)
+                                    .font(mu.numFont(36, weight: .black))
+                                    .foregroundColor(mu.ink)
+                                Text("\(weekLabel) · 课程 \(todayClassesCount) · 云邮 \(ucCount)")
+                                    .font(.system(size: 12, weight: .bold))
+                                    .foregroundColor(mu.ink2)
+                            }
+                            Spacer()
+                            VStack(spacing: 2) {
+                                Text("\(doneCount)/\(totalCount)")
+                                    .font(.system(size: 20, weight: .black))
+                                    .foregroundColor(mu.paper)
+                                Text("DONE")
+                                    .font(.system(size: 9.5, weight: .black))
+                                    .tracking(1)
+                                    .foregroundColor(mu.accent2)
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(mu.ink)
+                            .background(Rectangle().fill(mu.accent).offset(x: 3, y: 3))
+                        }
+                        .padding(14)
+                    }
+                }
+            }
         case .brutal:
             MuCard(backgroundColor: mu.accent2, borderColor: mu.ink) {
                 HStack {
@@ -225,7 +279,7 @@ struct TodayScreen: View {
                             .font(.system(size: 11, weight: .black))
                             .foregroundColor(mu.ink)
                         Text(timeStr)
-                            .font(.system(size: 38, weight: .black))
+                            .font(mu.numFont(38, weight: .black))
                             .foregroundColor(mu.ink)
                         Text("\(weekLabel) · 课程 \(todayClassesCount) · 云邮 \(ucCount)")
                             .font(.system(size: 12, weight: .bold))
@@ -253,7 +307,7 @@ struct TodayScreen: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundColor(mu.ink2)
                         Text(timeStr)
-                            .font(.system(size: 40, weight: .thin, design: .monospaced))
+                            .font(mu.numFont(40, weight: .thin))
                             .foregroundColor(mu.ink)
                     }
                     Spacer()
@@ -278,7 +332,7 @@ struct TodayScreen: View {
                             .font(.system(size: 12, weight: .bold))
                             .foregroundColor(mu.skin == .ios ? mu.ink2 : .white.opacity(0.8))
                         Text(timeStr)
-                            .font(.system(size: 36, weight: .black, design: .rounded))
+                            .font(mu.numFont(36, weight: .black))
                             .foregroundColor(mu.skin == .ios ? mu.ink : .white)
                         Text("\(weekLabel) · 课程 \(todayClassesCount) 节 · 云邮 \(ucCount)")
                             .font(.system(size: 12, weight: .semibold))

@@ -11,7 +11,7 @@ object WidgetThemeHelper {
 
     private const val PREFS = "mu_widget_prefs"
 
-    val STYLE_ORDER = listOf("auto", "light", "dark", "glass", "p5r", "p3r", "oled")
+    val STYLE_ORDER = listOf("auto", "light", "dark", "glass", "p5r", "p3r", "construct", "oled")
     val FILTER_ORDER = listOf("today", "all", "ucloud")
 
     data class WidgetPalette(
@@ -65,6 +65,7 @@ object WidgetThemeHelper {
             ThemeStyle.GLASS -> "glass"
             ThemeStyle.BRUTAL -> "brutal"
             ThemeStyle.CLAY -> "clay"
+            ThemeStyle.CONSTRUCT -> "construct"
             ThemeStyle.MINIMAL, ThemeStyle.BENTO -> if (sysDark) "dark" else "light"
             ThemeStyle.IOS -> if (sysDark) "dark" else "light"
         }
@@ -105,6 +106,15 @@ object WidgetThemeHelper {
                 itemTitleColor = Color.parseColor("#111111"), itemMetaColor = Color.parseColor("#555555"),
                 itemDoneColor = Color.parseColor("#8E8E93"),
                 accentColor = Color.parseColor("#FF3D7F"), classColor = Color.parseColor("#D94A1E")
+            )
+            "construct" -> WidgetPalette(
+                styleKey = "construct", styleLabel = "构成主义", isLight = true,
+                bgRes = R.drawable.widget_bg_construct, itemBgRes = R.drawable.widget_item_light,
+                pillOffRes = R.drawable.widget_pill_off_light,
+                titleColor = Color.parseColor("#111111"), subColor = Color.parseColor("#645D52"),
+                itemTitleColor = Color.parseColor("#111111"), itemMetaColor = Color.parseColor("#554E44"),
+                itemDoneColor = Color.parseColor("#8E8679"),
+                accentColor = Color.parseColor("#D62828"), classColor = Color.parseColor("#9E1818")
             )
             "clay" -> WidgetPalette(
                 styleKey = "clay", styleLabel = "柔光黏土", isLight = true,

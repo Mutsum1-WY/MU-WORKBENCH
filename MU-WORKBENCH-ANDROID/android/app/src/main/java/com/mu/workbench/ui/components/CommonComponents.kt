@@ -245,6 +245,7 @@ fun MuPageBackground(
             Text(
                 text = chapterNumber,
                 color = mu.ink.copy(alpha = if (mu.isDark) 0.06f else 0.05f),
+                fontFamily = mu.numFont,
                 fontSize = 148.sp,
                 fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
@@ -372,6 +373,57 @@ fun MuPageBackground(
                             }
                     )
                 }
+                ThemeStyle.CONSTRUCT -> {
+                    val wedgeCol = mu.accent.copy(alpha = if (mu.isDark) 0.14f else 0.11f)
+                    val discCol = mu.accent2.copy(alpha = if (mu.isDark) 0.11f else 0.14f)
+                    val barCol = mu.ink.copy(alpha = if (mu.isDark) 0.10f else 0.08f)
+                    val ruleCol = mu.ink.copy(alpha = if (mu.isDark) 0.06f else 0.055f)
+                    Spacer(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val w = size.width
+                                val h = size.height
+                                val redWedge = Path().apply {
+                                    moveTo(w * 0.58f, 0f)
+                                    lineTo(w, 0f)
+                                    lineTo(w, h * 0.34f)
+                                    lineTo(w * 0.32f, h * 0.16f)
+                                    close()
+                                }
+                                val diagBeam = Path().apply {
+                                    moveTo(0f, h * 0.72f)
+                                    lineTo(w * 0.62f, h * 0.88f)
+                                    lineTo(w * 0.58f, h * 0.94f)
+                                    lineTo(0f, h * 0.79f)
+                                    close()
+                                }
+                                val discCenter = Offset(w * 0.82f, h * 0.76f)
+                                val discR = (w * 0.24f).coerceAtLeast(24f)
+                                val stepPx = 36.dp.toPx().coerceAtLeast(16f)
+                                onDrawBehind {
+                                    var x = stepPx
+                                    while (x < w) {
+                                        drawLine(ruleCol, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                                        x += stepPx
+                                    }
+                                    var y = stepPx
+                                    while (y < h) {
+                                        drawLine(ruleCol, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                                        y += stepPx
+                                    }
+                                    drawPath(redWedge, wedgeCol)
+                                    drawCircle(discCol, radius = discR, center = discCenter)
+                                    drawPath(diagBeam, barCol)
+                                    drawRect(
+                                        color = barCol,
+                                        topLeft = Offset(0f, h * 0.14f),
+                                        size = Size(w, 3.dp.toPx())
+                                    )
+                                }
+                            }
+                    )
+                }
                 else -> Unit
             }
         }
@@ -420,7 +472,7 @@ fun MuCard(
         .fillMaxWidth()
         .let { m -> if (src != null) m.muPressTransform(src) else m }
 
-    val base = if ((mu.skin == UiSkin.P5R || mu.style == ThemeStyle.BRUTAL) && mu.hardShadowDp > 0.dp) {
+    val base = if ((mu.skin == UiSkin.P5R || mu.style == ThemeStyle.BRUTAL || mu.style == ThemeStyle.CONSTRUCT) && mu.hardShadowDp > 0.dp) {
         val isRound = mu.style == ThemeStyle.BRUTAL
         rootMod
             .padding(end = mu.hardShadowDp, bottom = mu.hardShadowDp)
@@ -507,9 +559,20 @@ fun MuCard(
             } else m
         }
         .let { m ->
-            if (!showCornerAccent || mu.skin == UiSkin.IOS) m
+            if (!showCornerAccent || (mu.skin == UiSkin.IOS && mu.style != ThemeStyle.CONSTRUCT)) m
             else m.drawWithCache {
-                if (mu.skin == UiSkin.P5R) {
+                if (mu.style == ThemeStyle.CONSTRUCT) {
+                    val sq = 10.dp.toPx()
+                    val barW = 14.dp.toPx()
+                    val barH = 4.dp.toPx()
+                    val acc = mu.accent
+                    val acc2 = mu.accent2
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(acc, topLeft = Offset(size.width - sq, 0f), size = Size(sq, sq))
+                        drawRect(acc2, topLeft = Offset(size.width - sq - barW, 0f), size = Size(barW, barH))
+                    }
+                } else if (mu.skin == UiSkin.P5R) {
                     val tri = 16.dp.toPx()
                     val p = Path().apply {
                         moveTo(size.width - tri, 0f)
@@ -592,6 +655,47 @@ fun MuSectionHeader(
                     softWrap = false,
                     fontWeight = FontWeight.Medium
                 )
+            }
+        } else if (mu.style == ThemeStyle.CONSTRUCT) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 8.dp, height = 24.dp)
+                        .background(mu.accent)
+                )
+                Box(
+                    modifier = Modifier
+                        .background(mu.ink)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = mu.paper,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.sp,
+                        fontSize = 13.5.sp
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            HorizontalDivider(modifier = Modifier.weight(1f), thickness = 2.dp, color = mu.ink)
+            if (!badge.isNullOrEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .background(mu.accent)
+                        .border(1.5.dp, mu.ink)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = badge,
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        fontWeight = FontWeight.Black
+                    )
+                }
             }
         } else if (mu.style == ThemeStyle.BRUTAL) {
             val tagShape = RoundedCornerShape(6.dp)
@@ -764,6 +868,7 @@ fun <T> MuSegmentedRow(
     val mu = LocalMuColors.current
     val shape = when (mu.style) {
         ThemeStyle.BRUTAL -> RoundedCornerShape(10.dp)
+        ThemeStyle.CONSTRUCT -> RoundedCornerShape(0.dp)
         ThemeStyle.MINIMAL -> RoundedCornerShape(0.dp)
         ThemeStyle.CLAY -> RoundedCornerShape(999.dp)
         ThemeStyle.GLASS -> RoundedCornerShape(14.dp)
@@ -778,6 +883,10 @@ fun <T> MuSegmentedRow(
             .clip(shape)
             .background(mu.surface1)
             .border(2.dp, mu.ink, shape)
+        ThemeStyle.CONSTRUCT -> Modifier
+            .clip(shape)
+            .background(mu.surface2)
+            .border(2.dp, mu.line, shape)
         ThemeStyle.MINIMAL -> Modifier
             .drawBehind {
                 val h = 1.dp.toPx()
@@ -810,6 +919,7 @@ fun <T> MuSegmentedRow(
                 targetValue = when {
                     mu.style == ThemeStyle.MINIMAL -> Color.Transparent
                     isOn && mu.style == ThemeStyle.BRUTAL -> mu.accent2
+                    isOn && mu.style == ThemeStyle.CONSTRUCT -> mu.accent
                     isOn && mu.style == ThemeStyle.GLASS -> Color.White.copy(alpha = if (mu.isDark) 0.24f else 0.85f)
                     isOn && mu.style == ThemeStyle.OLED -> mu.accent.copy(alpha = 0.22f)
                     isOn && mu.skin == UiSkin.P5R -> mu.accent
@@ -822,6 +932,7 @@ fun <T> MuSegmentedRow(
             )
             val txtColor = when {
                 isOn && mu.style == ThemeStyle.BRUTAL -> mu.ink
+                isOn && mu.style == ThemeStyle.CONSTRUCT -> Color.White
                 isOn && mu.style == ThemeStyle.OLED -> mu.accent2
                 isOn && mu.skin == UiSkin.P5R -> Color.White
                 isOn && mu.skin == UiSkin.P3R -> mu.p3Deep
@@ -832,6 +943,7 @@ fun <T> MuSegmentedRow(
             }
             val itemShape = when (mu.style) {
                 ThemeStyle.BRUTAL -> RoundedCornerShape(7.dp)
+                ThemeStyle.CONSTRUCT -> RoundedCornerShape(0.dp)
                 ThemeStyle.MINIMAL -> RoundedCornerShape(2.dp)
                 ThemeStyle.CLAY -> RoundedCornerShape(999.dp)
                 ThemeStyle.GLASS -> RoundedCornerShape(11.dp)
@@ -854,6 +966,7 @@ fun <T> MuSegmentedRow(
                     .then(
                         when {
                             isOn && mu.style == ThemeStyle.BRUTAL -> Modifier.border(2.dp, mu.ink, itemShape)
+                            isOn && mu.style == ThemeStyle.CONSTRUCT -> Modifier.border(1.5.dp, mu.line, itemShape)
                             isOn && mu.style == ThemeStyle.MINIMAL -> Modifier.drawBehind {
                                 val h = 2.dp.toPx()
                                 drawRect(mu.ink, topLeft = Offset(0f, size.height - h), size = Size(size.width, h))
@@ -870,7 +983,7 @@ fun <T> MuSegmentedRow(
                     color = txtColor,
                     fontSize = 13.sp,
                     fontWeight = if (isOn) {
-                        if (mu.style == ThemeStyle.BRUTAL) FontWeight.Black else FontWeight.ExtraBold
+                        if (mu.style == ThemeStyle.BRUTAL || mu.style == ThemeStyle.CONSTRUCT) FontWeight.Black else FontWeight.ExtraBold
                     } else FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -1020,6 +1133,7 @@ fun TodoCardRow(
                         Text(
                             text = "%02d".format(index + 1),
                             color = Color.White,
+                            fontFamily = mu.numFont,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
                             fontStyle = FontStyle.Italic,
@@ -1040,6 +1154,7 @@ fun TodoCardRow(
                     val chkShape = when (mu.style) {
                         ThemeStyle.MINIMAL -> RoundedCornerShape(3.dp)
                         ThemeStyle.BRUTAL -> RoundedCornerShape(6.dp)
+                        ThemeStyle.CONSTRUCT -> RoundedCornerShape(0.dp)
                         else -> when (mu.skin) {
                             UiSkin.IOS -> CircleShape
                             UiSkin.P3R -> beveledCornerShape(0.24f)
@@ -1048,13 +1163,13 @@ fun TodoCardRow(
                     }
                     val chkBorderW = when {
                         mu.style == ThemeStyle.MINIMAL -> 1.dp
-                        mu.style == ThemeStyle.BRUTAL -> 2.5.dp
+                        mu.style == ThemeStyle.BRUTAL || mu.style == ThemeStyle.CONSTRUCT -> 2.5.dp
                         mu.skin == UiSkin.P5R -> 2.dp
                         else -> 1.5.dp
                     }
                     val chkBorderCol = when {
                         isDone -> mu.accent
-                        mu.style == ThemeStyle.BRUTAL || mu.skin == UiSkin.P5R -> mu.ink
+                        mu.style == ThemeStyle.BRUTAL || mu.style == ThemeStyle.CONSTRUCT || mu.skin == UiSkin.P5R -> mu.ink
                         else -> mu.ink3
                     }
                     Box(

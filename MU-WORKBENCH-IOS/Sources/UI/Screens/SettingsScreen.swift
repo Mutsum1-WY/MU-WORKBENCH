@@ -15,16 +15,18 @@ struct SettingsScreen: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("外观主题 (9套)") {
+                Section("外观主题 (10套 · 专属字体)") {
                     Picker("界面风格", selection: Binding(
                         get: { vm.state.settings.theme },
                         set: { vm.state.settings.theme = $0; vm.saveState() }
                     )) {
                         ForEach(ThemeStyle.allCases) { t in
-                            Text(t.label).tag(t)
+                            Text("\(t.label) · \(muThemeFontSpec(style: t).label)")
+                                .font(muThemeFontSpec(style: t).display(14))
+                                .tag(t)
                         }
                     }
-                    Text(vm.state.settings.theme.desc)
+                    Text("\(vm.state.settings.theme.desc)\n专属字体：\(mu.fontSpec.label)")
                         .font(.caption)
                         .foregroundColor(.secondary)
 

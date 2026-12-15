@@ -294,6 +294,29 @@ private class MuThemeIndicationNode(
                     )
                 }
             }
+
+            ThemeStyle.CONSTRUCT -> {
+                if (p > 0.001f) {
+                    drawRect(color = mu.accent.copy(alpha = 0.14f * p))
+                }
+                if (burstActive) {
+                    // 构成主义红楔斜扫闪光
+                    val sweepW = size.width * (0.28f + 0.72f * b)
+                    val wedge = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(sweepW, 0f)
+                        lineTo((sweepW - size.height * 0.45f).coerceAtLeast(0f), size.height)
+                        lineTo(0f, size.height)
+                        close()
+                    }
+                    drawPath(wedge, color = mu.accent.copy(alpha = 0.22f * fade))
+                    drawRect(
+                        color = mu.accent2.copy(alpha = 0.45f * fade),
+                        topLeft = Offset(0f, 0f),
+                        size = Size(4.dp.toPx(), size.height)
+                    )
+                }
+            }
         }
     }
 }
@@ -317,6 +340,7 @@ fun Modifier.muPressTransform(
         ThemeStyle.BRUTAL -> spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1200f)
         ThemeStyle.CLAY -> spring<Float>(dampingRatio = 0.45f, stiffness = 520f)
         ThemeStyle.OLED -> spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 700f)
+        ThemeStyle.CONSTRUCT -> spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 1300f)
     }
 
     val targetScaleX = if (pressed && enabled) {
@@ -330,6 +354,7 @@ fun Modifier.muPressTransform(
             ThemeStyle.BRUTAL -> 1f
             ThemeStyle.CLAY -> 1.035f
             ThemeStyle.OLED -> 0.97f
+            ThemeStyle.CONSTRUCT -> 1f
         }
     } else 1f
     val targetScaleY = if (pressed && enabled) {
@@ -338,10 +363,10 @@ fun Modifier.muPressTransform(
             else -> targetScaleX
         }
     } else 1f
-    val targetDx = if (pressed && enabled && style == ThemeStyle.BRUTAL) 2.5f else 0f
+    val targetDx = if (pressed && enabled && (style == ThemeStyle.BRUTAL || style == ThemeStyle.CONSTRUCT)) 2.5f else 0f
     val targetDy = if (pressed && enabled) {
         when (style) {
-            ThemeStyle.BRUTAL -> 2.5f
+            ThemeStyle.BRUTAL, ThemeStyle.CONSTRUCT -> 2.5f
             ThemeStyle.P5R -> 1.5f
             else -> 0f
         }

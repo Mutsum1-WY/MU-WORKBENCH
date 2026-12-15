@@ -336,6 +336,7 @@ private fun CourseRatioPane(vm: WorkbenchViewModel) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             "%.2f".format(v),
+                            fontFamily = mu.numFont,
                             fontWeight = FontWeight.Black,
                             fontStyle = if (mu.skin != UiSkin.IOS) FontStyle.Italic else FontStyle.Normal,
                             style = TextStyle(fontFeatureSettings = "tnum"),
