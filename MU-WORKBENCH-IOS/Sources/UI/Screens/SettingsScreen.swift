@@ -153,6 +153,12 @@ struct SettingsScreen: View {
                     if let relURL = URL(string: AppUpdater.releasesPageURL) {
                         Link("前往 GitHub Releases 页面", destination: relURL)
                     }
+                    Button("查看应用初始说明") {
+                        dismiss()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                            vm.openWelcomeDialog()
+                        }
+                    }
                 }
             }
             .navigationTitle("设置")

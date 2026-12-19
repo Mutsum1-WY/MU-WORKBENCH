@@ -12,6 +12,21 @@ enum AssetsLoader {
         return nil
     }
 
+    static func loadWelcomeText() -> String {
+        guard let data = readData("welcome.txt"),
+              let raw = String(data: data, encoding: .utf8) else {
+            return "欢迎使用 MU WORKBENCH！这是一款面向北邮同学的个人工作台，整合待办、课表、专注、资讯、课程与微教务等常用功能。"
+        }
+        let cleaned = raw
+            .replacingOccurrences(of: "\u{FEFF}", with: "")
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleaned.isEmpty
+            ? "欢迎使用 MU WORKBENCH！这是一款面向北邮同学的个人工作台，整合待办、课表、专注、资讯、课程与微教务等常用功能。"
+            : cleaned
+    }
+
     private static func jsonObj(_ name: String) -> [String: Any] {
         guard let data = readData(name),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {

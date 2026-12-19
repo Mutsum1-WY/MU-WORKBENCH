@@ -109,6 +109,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
     val showProjectEditor by vm.showProjectEditor.collectAsState()
     val editingProject by vm.editingProject.collectAsState()
     val confirmDialog by vm.confirmDialog.collectAsState()
+    val showWelcomeDialog by vm.showWelcomeDialog.collectAsState()
     val updateState by vm.updateState.collectAsState()
     val busyLabel by vm.busyLabel.collectAsState()
 
@@ -159,7 +160,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
         }
     }
 
-    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || confirmDialog != null || updateState.showDialog || tab != MainTab.TODAY
+    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || confirmDialog != null || showWelcomeDialog || updateState.showDialog || tab != MainTab.TODAY
     BackHandler(enabled = hasOverlay) {
         vm.handleBack()
     }
@@ -402,6 +403,106 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
                         onClick = { vm.dismissConfirm() },
                         colors = ButtonDefaults.textButtonColors(contentColor = mu.ink2)
                     ) { Text("取消") }
+                }
+            )
+        }
+
+        // 首次安装欢迎说明弹窗
+        if (showWelcomeDialog) {
+            AlertDialog(
+                onDismissRequest = { vm.dismissWelcomeDialog() },
+                containerColor = mu.surface1,
+                titleContentColor = mu.ink,
+                textContentColor = mu.ink2,
+                tonalElevation = 0.dp,
+                shape = RoundedCornerShape(mu.cardRadius),
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("欢迎使用 MU WORKBENCH", fontWeight = FontWeight.ExtraBold)
+                        if (updateState.currentVersion.isNotEmpty()) {
+                            Text(
+                                "v${updateState.currentVersion} · 初始说明",
+                                fontSize = 12.sp,
+                                color = mu.accentInk,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                },
+                text = {
+                    val innerShape = RoundedCornerShape(
+                        if (mu.skin == UiSkin.P5R || mu.style == ThemeStyle.CONSTRUCT) 0.dp else 10.dp
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                                .clip(innerShape)
+                                .background(mu.surface2)
+                                .padding(12.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = vm.welcomeText,
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                color = mu.ink2
+                            )
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(innerShape)
+                                .background(mu.accentSoft)
+                                .clickable { vm.openExternalUrl(AppUpdater.REPO_URL) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Star,
+                                    contentDescription = null,
+                                    tint = mu.accentInk,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "项目 GitHub 主页（欢迎点个 Star）",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = mu.ink
+                                )
+                            }
+                            Text(
+                                text = AppUpdater.REPO_URL,
+                                fontSize = 11.5.sp,
+                                color = mu.accentInk,
+                                textDecoration = TextDecoration.Underline
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { vm.dismissWelcomeDialog() },
+                        shape = RoundedCornerShape(mu.cardRadius),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = mu.accent,
+                            contentColor = Color.White
+                        )
+                    ) { Text("开始使用", fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            vm.openExternalUrl(AppUpdater.REPO_URL)
+                            vm.dismissWelcomeDialog()
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = mu.accentInk)
+                    ) { Text("去 Star", fontWeight = FontWeight.SemiBold) }
                 }
             )
         }

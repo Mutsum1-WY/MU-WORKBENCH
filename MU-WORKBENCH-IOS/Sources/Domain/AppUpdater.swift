@@ -3,8 +3,9 @@ import Foundation
 enum AppUpdater {
     static let repoOwner = "Mutsum1-WY"
     static let repoName = "MU-WORKBENCH"
+    static let repoURL = "https://github.com/\(repoOwner)/\(repoName)"
     static let apiLatestURL = "https://api.github.com/repos/\(repoOwner)/\(repoName)/releases/latest"
-    static let releasesPageURL = "https://github.com/\(repoOwner)/\(repoName)/releases/latest"
+    static let releasesPageURL = "\(repoURL)/releases/latest"
 
     static var currentVersionName: String {
         (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.34.2"

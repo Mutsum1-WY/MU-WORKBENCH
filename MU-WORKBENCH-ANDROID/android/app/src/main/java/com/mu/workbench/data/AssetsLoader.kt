@@ -10,6 +10,18 @@ object AssetsLoader {
         return ctx.assets.open("data/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
 
+    fun loadWelcomeText(ctx: Context): String {
+        return try {
+            readAsset(ctx, "welcome.txt")
+                .removePrefix("\uFEFF")
+                .replace("\r\n", "\n")
+                .replace('\r', '\n')
+                .trim()
+        } catch (_: Throwable) {
+            "欢迎使用 MU WORKBENCH！这是一款面向北邮同学的个人工作台，整合待办、课表、专注、资讯、课程与微教务等常用功能。"
+        }
+    }
+
     fun loadBuiltinHolidays(ctx: Context): Map<String, HolidayEntry> {
         val out = LinkedHashMap<String, HolidayEntry>()
         val root = JSONObject(readAsset(ctx, "holidays.json"))

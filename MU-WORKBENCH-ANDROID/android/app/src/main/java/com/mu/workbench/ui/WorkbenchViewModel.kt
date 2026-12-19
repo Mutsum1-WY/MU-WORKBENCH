@@ -187,6 +187,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     val courseCatalog: CourseCatalog = AssetsLoader.loadCourseCatalog(ctx)
     val bonusData: BonusData = AssetsLoader.loadBonusData(ctx)
     val zzData: ZzData = AssetsLoader.loadZzData(ctx)
+    val welcomeText: String = AssetsLoader.loadWelcomeText(ctx)
 
     private val _state = MutableStateFlow(repo.load())
     val state: StateFlow<WorkbenchState> = _state.asStateFlow()
@@ -305,6 +306,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     private val _portalPageLecture = MutableStateFlow(1)
 
     private val updatePrefs = ctx.getSharedPreferences("mu_updater", Context.MODE_PRIVATE)
+    private val onboardingPrefs = ctx.getSharedPreferences("mu_onboarding", Context.MODE_PRIVATE)
+    private val _showWelcomeDialog = MutableStateFlow(shouldShowWelcomeOnLaunch())
+    val showWelcomeDialog: StateFlow<Boolean> = _showWelcomeDialog.asStateFlow()
     private val _updateState = MutableStateFlow(
         readInstalledVersion().let { (ver, code) ->
             AppUpdateState(currentVersion = ver, currentVersionCode = code)
@@ -504,6 +508,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     /** 返回键层级：确认框 -> 更新框 -> 编辑器 -> 扫码页 -> 阅读页 -> 设置页 -> 非今日页回今日 -> 交给系统退出 */
     fun handleBack(): Boolean {
         if (_confirmDialog.value != null) { _confirmDialog.value = null; return true }
+        if (_showWelcomeDialog.value) { dismissWelcomeDialog(); return true }
         if (_updateState.value.showDialog) { dismissUpdateDialog(); return true }
         if (_weijian.value.showSubmit) { closeWeijianSubmit(); return true }
         if (_weijian.value.detailItem != null) { closeWeijianDetail(); return true }
@@ -1795,6 +1800,50 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         toast("全部本地数据已清空")
     }
 
+    /* ---------------- 首次安装欢迎说明弹窗 ---------------- */
+
+    private fun isUpgradedInstall(): Boolean {
+        return try {
+            val pm = ctx.packageManager
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(ctx.packageName, 0)
+            }
+            info.lastUpdateTime > info.firstInstallTime
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun shouldShowWelcomeOnLaunch(): Boolean {
+        if (onboardingPrefs.getBoolean(KEY_WELCOME_SEEN, false)) return false
+        val hasExistingData = repo.hasSavedState() || updatePrefs.contains("last_check_ms")
+        if (hasExistingData || isUpgradedInstall()) {
+            onboardingPrefs.edit().putBoolean(KEY_WELCOME_SEEN, true).apply()
+            return false
+        }
+        return true
+    }
+
+    fun openWelcomeDialog() {
+        _showWelcomeDialog.value = true
+    }
+
+    fun dismissWelcomeDialog() {
+        if (!onboardingPrefs.getBoolean(KEY_WELCOME_SEEN, false)) {
+            onboardingPrefs.edit().putBoolean(KEY_WELCOME_SEEN, true).apply()
+        }
+        _showWelcomeDialog.value = false
+        val snap = _updateState.value
+        val rel = snap.latest
+        val ignored = updatePrefs.getString("ignored_tag", "").orEmpty()
+        if (snap.hasUpdate && rel != null && rel.tagName != ignored && !snap.showDialog) {
+            _updateState.update { it.copy(showDialog = true) }
+        }
+    }
+
     /* ---------------- 应用内检查更新 ---------------- */
 
     private fun readInstalledVersion(): Pair<String, Long> {
@@ -1839,7 +1888,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
         if (fromBackground) {
             val snap = _updateState.value
-            if (snap.checking || snap.downloading || snap.downloadedFilePath != null || snap.showDialog) return
+            if (_showWelcomeDialog.value || snap.checking || snap.downloading || snap.downloadedFilePath != null || snap.showDialog) return
             if (System.currentTimeMillis() - lastAutoCheckAttemptMs < 30_000L) return
             checkForAppUpdate(manual = false)
         }
@@ -1869,7 +1918,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 if (manual && newer) {
                     updatePrefs.edit().remove("ignored_tag").apply()
                 }
-                val popup = newer && (manual || rel.tagName != ignored)
+                val popup = newer && (manual || (rel.tagName != ignored && !_showWelcomeDialog.value))
                 _updateState.update {
                     it.copy(
                         checking = false,
@@ -2637,5 +2686,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 note = noteParts.joinToString(" · ")
             )
         )
+    }
+
+    companion object {
+        private const val KEY_WELCOME_SEEN = "welcome_seen"
     }
 }

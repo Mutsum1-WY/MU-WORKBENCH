@@ -11,6 +11,8 @@ class WorkbenchRepository(private val ctx: Context) {
     private val file = File(ctx.filesDir, "mu_workbench_v1.json")
     private val saveLock = Any()
 
+    fun hasSavedState(): Boolean = file.exists()
+
     fun load(): WorkbenchState {
         if (!file.exists()) return defaultState()
         return try {

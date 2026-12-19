@@ -17,8 +17,9 @@ object AppUpdater {
 
     const val REPO_OWNER = "Mutsum1-WY"
     const val REPO_NAME = "MU-WORKBENCH"
+    const val REPO_URL = "https://github.com/$REPO_OWNER/$REPO_NAME"
     const val API_LATEST_URL = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
-    const val RELEASES_PAGE_URL = "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest"
+    const val RELEASES_PAGE_URL = "$REPO_URL/releases/latest"
 
     private const val UA = "MU-WORKBENCH-Android"
 

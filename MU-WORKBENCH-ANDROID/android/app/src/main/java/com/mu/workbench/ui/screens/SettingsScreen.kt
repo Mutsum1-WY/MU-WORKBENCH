@@ -691,6 +691,12 @@ fun SettingsScreen(
                                 Text("GitHub 发布页", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
+                        TextButton(
+                            onClick = { vm.openWelcomeDialog() },
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+                        ) {
+                            Text("查看应用初始说明", fontSize = 12.sp, color = mu.accentInk)
+                        }
                     }
                 }
             }

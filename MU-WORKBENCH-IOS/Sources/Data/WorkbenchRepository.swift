@@ -11,6 +11,10 @@ final class WorkbenchRepository {
         self.fileURL = docs.appendingPathComponent("mu_workbench_v1.json")
     }
 
+    func hasSavedState() -> Bool {
+        FileManager.default.fileExists(atPath: fileURL.path)
+    }
+
     func load() -> WorkbenchState {
         guard let data = try? Data(contentsOf: fileURL),
               let state = try? JSONDecoder().decode(WorkbenchState.self, from: data) else {

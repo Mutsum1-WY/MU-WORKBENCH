@@ -13,6 +13,7 @@ final class WorkbenchViewModel: ObservableObject {
     let catalog: CourseCatalog
     let bonusData: BonusData
     let zzData: ZzData
+    let welcomeText: String
 
     // Navigation & Modals
     @Published var tab: MainTab = .today
@@ -22,6 +23,7 @@ final class WorkbenchViewModel: ObservableObject {
     @Published var calMonth: Date = Date()
 
     @Published var showSettings: Bool = false
+    @Published var showWelcomeDialog: Bool = false
     @Published var showQrScanner: Bool = false
     @Published var showTodoEditor: Bool = false
     @Published var editingTodo: TodoItem? = nil
@@ -106,12 +108,23 @@ final class WorkbenchViewModel: ObservableObject {
 
     init() {
         let loaded = WorkbenchRepository.shared.load()
+        let hasExisting = WorkbenchRepository.shared.hasSavedState()
         self.state = loaded
         self.builtinHolidays = AssetsLoader.loadBuiltinHolidays()
         self.builtinTimetable = AssetsLoader.loadBuiltinTimetable()
         self.catalog = AssetsLoader.loadCourseCatalog()
         self.bonusData = AssetsLoader.loadBonusData()
         self.zzData = AssetsLoader.loadZzData()
+        self.welcomeText = AssetsLoader.loadWelcomeText()
+
+        let welcomeKey = "mu_welcome_seen"
+        if !UserDefaults.standard.bool(forKey: welcomeKey) {
+            if hasExisting {
+                UserDefaults.standard.set(true, forKey: welcomeKey)
+            } else {
+                self.showWelcomeDialog = true
+            }
+        }
 
         let focusMin = max(1, loaded.settings.focusMinutes)
         self.pomoLeftSec = focusMin * 60
@@ -127,6 +140,15 @@ final class WorkbenchViewModel: ObservableObject {
         Task {
             await refreshHolidaysIfNeeded()
         }
+    }
+
+    func openWelcomeDialog() {
+        showWelcomeDialog = true
+    }
+
+    func dismissWelcomeDialog() {
+        UserDefaults.standard.set(true, forKey: "mu_welcome_seen")
+        showWelcomeDialog = false
     }
 
     private func startClockLoop() {
