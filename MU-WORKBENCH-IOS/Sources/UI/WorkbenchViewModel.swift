@@ -259,7 +259,14 @@ final class WorkbenchViewModel: ObservableObject {
 
     func toggleTodo(_ item: TodoItem, on dateKey: String = TodoEngine.todayKey()) {
         guard let idx = state.todos.firstIndex(where: { $0.id == item.id }) else { return }
-        if state.todos[idx].doneDates.contains(dateKey) {
+        if TodoEngine.isSingleCompletion(state.todos[idx].type) {
+            if !state.todos[idx].doneDates.isEmpty {
+                state.todos[idx].doneDates.removeAll()
+            } else {
+                state.todos[idx].doneDates = [dateKey]
+                MuHaptic.medium()
+            }
+        } else if state.todos[idx].doneDates.contains(dateKey) {
             state.todos[idx].doneDates.removeAll { $0 == dateKey }
         } else {
             state.todos[idx].doneDates.append(dateKey)
@@ -277,7 +284,19 @@ final class WorkbenchViewModel: ObservableObject {
 
     func postponeTodo(_ item: TodoItem) {
         guard let idx = state.todos.firstIndex(where: { $0.id == item.id }) else { return }
-        let tomorrow = TodoEngine.formatDate(Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date())
+        let tomorrowDate = Calendar.current.date(byAdding: .day, value: 1, to: Date()) ?? Date()
+        let tomorrow = TodoEngine.formatDate(tomorrowDate)
+        if state.todos[idx].type == .span {
+            let curEnd = TodoEngine.spanBounds(todo: state.todos[idx])?.end ?? Date()
+            let nextEnd = Calendar.current.date(byAdding: .day, value: 1, to: curEnd) ?? tomorrowDate
+            let finalEnd = TodoEngine.daysBetween(tomorrowDate, nextEnd) > 0 ? nextEnd : tomorrowDate
+            let finalStr = TodoEngine.formatDate(finalEnd)
+            state.todos[idx].endDate = finalStr
+            state.todos[idx].postponedUntil = ""
+            saveState(rescheduleNotifications: true)
+            showToast("截止日期已顺延至 \(finalStr)")
+            return
+        }
         state.todos[idx].postponedUntil = tomorrow
         saveState(rescheduleNotifications: true)
         showToast("已顺延至明天")

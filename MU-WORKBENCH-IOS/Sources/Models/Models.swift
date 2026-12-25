@@ -163,12 +163,13 @@ enum AccentStyle: String, CaseIterable, Codable, Identifiable {
 }
 
 enum TodoType: String, CaseIterable, Codable, Identifiable {
-    case once, daily, workday, holiday, weekdays, monthlyDays = "monthly_days", intervalDays = "interval_days"
+    case once, span, daily, workday, holiday, weekdays, monthlyDays = "monthly_days", intervalDays = "interval_days"
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .once: return "单次"
+        case .span: return "跨度"
         case .daily: return "每日"
         case .workday: return "工作日"
         case .holiday: return "休息日"
@@ -181,6 +182,7 @@ enum TodoType: String, CaseIterable, Codable, Identifiable {
     var desc: String {
         switch self {
         case .once: return "仅在指定日期出现；逾期未做会自动顺延到今天"
+        case .span: return "设定起止日期的长期待办；期间持续出现在今日待办，勾选一次即完成，超期未做自动顺延提醒"
         case .daily: return "每天都会出现在今日待办"
         case .workday: return "周一至周五，自动跳过法定节假日，调休补班日自动包含"
         case .holiday: return "周末及法定节假日出现，自动跳过调休工作日"
@@ -231,6 +233,7 @@ struct TodoItem: Codable, Identifiable, Equatable {
     var title: String
     var type: TodoType = .once
     var date: String = ""
+    var endDate: String = ""
     var weekdays: [Int] = []
     var monthDays: [Int] = []
     var interval: Int = 2
@@ -242,6 +245,28 @@ struct TodoItem: Codable, Identifiable, Equatable {
     var doneDates: [String] = []
     var postponedUntil: String = ""
     var createdAt: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+}
+
+extension TodoItem {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        type = try c.decodeIfPresent(TodoType.self, forKey: .type) ?? .once
+        date = try c.decodeIfPresent(String.self, forKey: .date) ?? ""
+        endDate = try c.decodeIfPresent(String.self, forKey: .endDate) ?? ""
+        weekdays = try c.decodeIfPresent([Int].self, forKey: .weekdays) ?? []
+        monthDays = try c.decodeIfPresent([Int].self, forKey: .monthDays) ?? []
+        interval = try c.decodeIfPresent(Int.self, forKey: .interval) ?? 2
+        priority = try c.decodeIfPresent(TodoPriority.self, forKey: .priority) ?? .mid
+        tag = try c.decodeIfPresent(String.self, forKey: .tag) ?? "学习"
+        remindTime = try c.decodeIfPresent(String.self, forKey: .remindTime) ?? ""
+        note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
+        subSteps = try c.decodeIfPresent([SubStep].self, forKey: .subSteps) ?? []
+        doneDates = try c.decodeIfPresent([String].self, forKey: .doneDates) ?? []
+        postponedUntil = try c.decodeIfPresent(String.self, forKey: .postponedUntil) ?? ""
+        createdAt = try c.decodeIfPresent(Int64.self, forKey: .createdAt) ?? Int64(Date().timeIntervalSince1970 * 1000)
+    }
 }
 
 struct SkillItem: Codable, Identifiable, Equatable {

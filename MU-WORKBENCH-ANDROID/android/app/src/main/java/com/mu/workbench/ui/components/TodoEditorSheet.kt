@@ -54,6 +54,7 @@ fun TodoEditorSheet(
     var title by remember(initial) { mutableStateOf(initial.title) }
     var type by remember(initial) { mutableStateOf(initial.type) }
     var date by remember(initial) { mutableStateOf(initial.date) }
+    var endDate by remember(initial) { mutableStateOf(initial.endDate) }
     var weekdays by remember(initial) { mutableStateOf(initial.weekdays.ifEmpty { listOf(1, 3, 5) }) }
     var monthDays by remember(initial) { mutableStateOf(initial.monthDays.ifEmpty { listOf(1) }) }
     var intervalText by remember(initial) { mutableStateOf(initial.interval.toString()) }
@@ -66,7 +67,7 @@ fun TodoEditorSheet(
     var newStepText by remember { mutableStateOf("") }
     var showMore by remember { mutableStateOf(initial.note.isNotEmpty() || initial.subSteps.isNotEmpty()) }
 
-    var showDatePicker by remember { mutableStateOf(false) }
+    var datePickerTarget by remember { mutableStateOf<String?>(null) } // "start" | "end" | null
     var showTimePicker by remember { mutableStateOf(false) }
     var showAddTagDialog by remember { mutableStateOf(false) }
     var newTagDraft by remember { mutableStateOf("") }
@@ -87,25 +88,39 @@ fun TodoEditorSheet(
     }
     val quickTimes = listOf("08:00", "09:00", "14:00", "20:00", "")
 
-    if (showDatePicker) {
-        val initMillis = remember(date) {
-            val ld = TodoEngine.parseDate(date) ?: today
+    val activePickerTarget = datePickerTarget
+    if (activePickerTarget != null) {
+        val seedDate = if (activePickerTarget == "end") endDate.ifEmpty { date } else date
+        val initMillis = remember(activePickerTarget, seedDate) {
+            val ld = TodoEngine.parseDate(seedDate) ?: today
             ld.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         }
         val pickerState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
         DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
+            onDismissRequest = { datePickerTarget = null },
             confirmButton = {
                 TextButton(onClick = {
                     pickerState.selectedDateMillis?.let { ms ->
                         val ld = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                        date = TodoEngine.formatDate(ld)
+                        val picked = TodoEngine.formatDate(ld)
+                        if (activePickerTarget == "start") {
+                            date = picked
+                            if (type == TodoType.SPAN) {
+                                val curEnd = TodoEngine.parseDate(endDate)
+                                if (curEnd == null || curEnd.isBefore(ld)) {
+                                    endDate = picked
+                                }
+                            }
+                        } else {
+                            val startLd = TodoEngine.parseDate(date) ?: today
+                            endDate = if (ld.isBefore(startLd)) TodoEngine.formatDate(startLd) else picked
+                        }
                     }
-                    showDatePicker = false
+                    datePickerTarget = null
                 }) { Text("确定", fontWeight = FontWeight.Bold) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("取消") }
+                TextButton(onClick = { datePickerTarget = null }) { Text("取消") }
             }
         ) {
             DatePicker(state = pickerState)
@@ -235,7 +250,17 @@ fun TodoEditorSheet(
                         val on = tp == type
                         FilterChip(
                             selected = on,
-                            onClick = { type = tp },
+                            onClick = {
+                                type = tp
+                                if (tp == TodoType.SPAN) {
+                                    val base = TodoEngine.parseDate(date) ?: today
+                                    if (date.isBlank()) date = TodoEngine.formatDate(base)
+                                    val curEnd = TodoEngine.parseDate(endDate)
+                                    if (curEnd == null || curEnd.isBefore(base)) {
+                                        endDate = TodoEngine.formatDate(base.plusDays(7))
+                                    }
+                                }
+                            },
                             label = { Text(tp.label, fontWeight = FontWeight.Bold) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = mu.accent,
@@ -246,10 +271,14 @@ fun TodoEditorSheet(
                 }
                 Text(type.desc, fontSize = 11.5.sp, color = mu.ink3)
 
-                if (type == TodoType.ONCE || type == TodoType.INTERVAL_DAYS) {
+                if (type == TodoType.ONCE || type == TodoType.SPAN || type == TodoType.INTERVAL_DAYS) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
-                            if (type == TodoType.ONCE) "日期" else "起始日期",
+                            when (type) {
+                                TodoType.ONCE -> "日期"
+                                TodoType.SPAN -> "开始日期"
+                                else -> "起始日期"
+                            },
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = mu.ink2
@@ -259,11 +288,20 @@ fun TodoEditorSheet(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             quickDates.forEach { (lbl, dk) ->
-                                if (type == TodoType.INTERVAL_DAYS && dk.isEmpty()) return@forEach
+                                if ((type == TodoType.INTERVAL_DAYS || type == TodoType.SPAN) && dk.isEmpty()) return@forEach
                                 val on = date == dk
                                 FilterChip(
                                     selected = on,
-                                    onClick = { date = dk },
+                                    onClick = {
+                                        date = dk
+                                        if (type == TodoType.SPAN) {
+                                            val startLd = TodoEngine.parseDate(dk)
+                                            val curEnd = TodoEngine.parseDate(endDate)
+                                            if (startLd != null && (curEnd == null || curEnd.isBefore(startLd))) {
+                                                endDate = dk
+                                            }
+                                        }
+                                    },
                                     label = { Text(lbl, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = mu.accent,
@@ -285,13 +323,68 @@ fun TodoEditorSheet(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(mu.surface2)
                                 .border(1.dp, mu.line2, RoundedCornerShape(10.dp))
-                                .clickable { showDatePicker = true }
+                                .clickable { datePickerTarget = "start" }
                                 .padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(Icons.Rounded.CalendarMonth, null, tint = mu.accentInk, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(dateLabel, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = mu.ink, modifier = Modifier.weight(1f))
+                            Text("点此选择", fontSize = 11.5.sp, color = mu.accentInk, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                if (type == TodoType.SPAN) {
+                    val startLd = TodoEngine.parseDate(date) ?: today
+                    val quickSpans = remember(startLd) {
+                        listOf(
+                            "+3天" to TodoEngine.formatDate(startLd.plusDays(3)),
+                            "+7天" to TodoEngine.formatDate(startLd.plusDays(7)),
+                            "+14天" to TodoEngine.formatDate(startLd.plusDays(14)),
+                            "+30天" to TodoEngine.formatDate(startLd.plusDays(30)),
+                            "本月底" to TodoEngine.formatDate(startLd.with(TemporalAdjusters.lastDayOfMonth()))
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("截止日期", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = mu.ink2)
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            quickSpans.forEach { (lbl, dk) ->
+                                val on = endDate == dk
+                                FilterChip(
+                                    selected = on,
+                                    onClick = { endDate = dk },
+                                    label = { Text(lbl, fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = mu.accent,
+                                        selectedLabelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+                        val endLabel = remember(date, endDate) {
+                            val s = TodoEngine.parseDate(date) ?: today
+                            val rawE = TodoEngine.parseDate(endDate) ?: s
+                            val e = if (rawE.isBefore(s)) s else rawE
+                            val wk = e.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+                            val totalDays = java.time.temporal.ChronoUnit.DAYS.between(s, e) + 1L
+                            "${TodoEngine.formatDate(e)} · $wk · 共 $totalDays 天"
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(mu.surface2)
+                                .border(1.dp, mu.line2, RoundedCornerShape(10.dp))
+                                .clickable { datePickerTarget = "end" }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.CalendarMonth, null, tint = Color(0xFF7C3AED), modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(endLabel, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = mu.ink, modifier = Modifier.weight(1f))
                             Text("点此选择", fontSize = 11.5.sp, color = mu.accentInk, fontWeight = FontWeight.Bold)
                         }
                     }
@@ -509,12 +602,20 @@ fun TodoEditorSheet(
                 Button(
                     onClick = {
                         if (title.isBlank()) return@Button
-                        val cleanDate = if (type == TodoType.INTERVAL_DAYS && date.isBlank()) TodoEngine.todayKey() else date.trim()
+                        val cleanDate = if ((type == TodoType.INTERVAL_DAYS || type == TodoType.SPAN) && date.isBlank()) {
+                            TodoEngine.todayKey()
+                        } else date.trim()
+                        val cleanEndDate = if (type == TodoType.SPAN) {
+                            val s = TodoEngine.parseDate(cleanDate) ?: today
+                            val rawE = TodoEngine.parseDate(endDate) ?: s
+                            TodoEngine.formatDate(if (rawE.isBefore(s)) s else rawE)
+                        } else ""
                         onSave(
                             initial.copy(
                                 title = title.trim(),
                                 type = type,
                                 date = cleanDate,
+                                endDate = cleanEndDate,
                                 weekdays = weekdays,
                                 monthDays = monthDays.sorted(),
                                 interval = (intervalText.toIntOrNull() ?: 2).coerceAtLeast(1),

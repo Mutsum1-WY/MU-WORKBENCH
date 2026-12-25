@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.view.View
 import android.widget.RemoteViews
 import com.mu.workbench.MainActivity
@@ -42,12 +43,14 @@ class TodoWidgetProvider : AppWidgetProvider() {
                 for (id in ids) {
                     updateSingleWidget(context, mgr, id)
                 }
-                if (ids.isNotEmpty()) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && ids.isNotEmpty()) {
+                    @Suppress("DEPRECATION")
                     mgr.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
                 }
             } catch (_: Throwable) {
             }
             CompactWidgetProvider.requestUpdate(context)
+            ScheduleWidgetProvider.requestUpdate(context)
         }
 
         private fun updateSingleWidget(context: Context, mgr: AppWidgetManager, appWidgetId: Int) {
@@ -66,9 +69,22 @@ class TodoWidgetProvider : AppWidgetProvider() {
             val todayPending = todayTodos.count { !it.isDone }
             val todayDone = todayTodos.count { it.isDone }
             val allPending = state.todos.count { !TodoEngine.isDoneOnDate(it, todayKey) }
-            val ucPending = if (state.ucloud.on) state.ucloud.items.count { it.id !in state.ucloud.done } else 0
+            val ucPending = state.ucloud.items.count { it.id !in state.ucloud.done }.let {
+                if (state.ucloud.on || filterMode == "ucloud") it else 0
+            }
             val pct = if (todayTodos.isEmpty()) 100 else ((todayDone * 100f) / todayTodos.size).toInt().coerceIn(0, 100)
             val wk = today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+
+            val tt = state.timetable.data ?: AssetsLoader.loadBuiltinTimetable(context)
+            val wkStatus = ScheduleEngine.weekStatus(tt, today)
+            val todayClasses = if (wkStatus.inRange) {
+                ScheduleEngine.classesForDay(tt, wkStatus.week, today.dayOfWeek.value, nowTime)
+            } else emptyList()
+            val tomorrow = today.plusDays(1)
+            val tmStatus = ScheduleEngine.weekStatus(tt, tomorrow)
+            val tomorrowClasses = if (tmStatus.inRange) {
+                ScheduleEngine.classesForDay(tt, tmStatus.week, tomorrow.dayOfWeek.value, LocalTime.MIDNIGHT)
+            } else emptyList()
 
             // 应用主题样式
             views.setInt(R.id.widget_root, "setBackgroundResource", palette.bgRes)
@@ -87,44 +103,49 @@ class TodoWidgetProvider : AppWidgetProvider() {
             )
             views.setProgressBar(R.id.widget_progress, 100, pct, false)
 
-            // 模式切换胶囊：今日 / 全部 / 云邮
-            views.setTextViewText(R.id.widget_tab_today, "今日 $todayPending")
-            views.setTextViewText(R.id.widget_tab_all, "全部 $allPending")
-            views.setTextViewText(R.id.widget_tab_ucloud, "云邮 $ucPending")
+            // 模式切换胶囊：今日 / 课程 / 全部 / 云邮
+            views.setTextViewText(R.id.widget_tab_today, if (todayPending > 0) "今日 $todayPending" else "今日")
+            views.setTextViewText(R.id.widget_tab_course, if (todayClasses.isNotEmpty()) "课程 ${todayClasses.size}" else "课程")
+            views.setTextViewText(R.id.widget_tab_all, if (allPending > 0) "全部 $allPending" else "全部")
+            views.setTextViewText(R.id.widget_tab_ucloud, if (ucPending > 0) "云邮 $ucPending" else "云邮")
             bindFilterTab(context, views, appWidgetId, R.id.widget_tab_today, "today", filterMode == "today", palette)
+            bindFilterTab(context, views, appWidgetId, R.id.widget_tab_course, "course", filterMode == "course", palette)
             bindFilterTab(context, views, appWidgetId, R.id.widget_tab_all, "all", filterMode == "all", palette)
             bindFilterTab(context, views, appWidgetId, R.id.widget_tab_ucloud, "ucloud", filterMode == "ucloud", palette)
 
-            // 下一节 / 正在上的课
-            val tt = state.timetable.data ?: AssetsLoader.loadBuiltinTimetable(context)
-            val wkStatus = ScheduleEngine.weekStatus(tt, today)
-            val classes = if (wkStatus.inRange) {
-                ScheduleEngine.classesForDay(tt, wkStatus.week, today.dayOfWeek.value, nowTime)
-            } else emptyList()
-            val liveOrNext = classes.firstOrNull { it.status == ScheduleEngine.ClassStatus.LIVE }
-                ?: classes.firstOrNull { it.status == ScheduleEngine.ClassStatus.UPCOMING }
-            if (liveOrNext != null) {
-                val prefix = if (liveOrNext.status == ScheduleEngine.ClassStatus.LIVE) "上课中" else "下节"
-                val room = liveOrNext.room.ifEmpty { "教室待定" }
+            // 上课中 / 下一节课程条；课程视图下展示周次与今明节数
+            val classLineText = if (filterMode == "course") {
+                if (wkStatus.inRange) {
+                    "第 ${wkStatus.week}/${wkStatus.totalWeeks} 周 · 今日 ${todayClasses.size} 节 · 明日 ${tomorrowClasses.size} 节"
+                } else {
+                    "非教学周 · 显示近期排课"
+                }
+            } else {
+                WidgetDataBuilder.nextCourseBanner(tt, today, nowTime)
+            }
+            if (classLineText != null) {
                 views.setViewVisibility(R.id.widget_class_line, View.VISIBLE)
                 views.setInt(R.id.widget_class_line, "setBackgroundResource", palette.itemBgRes)
                 views.setTextColor(R.id.widget_class_line, palette.classColor)
-                views.setTextViewText(
-                    R.id.widget_class_line,
-                    "$prefix · ${liveOrNext.item.name} · ${liveOrNext.startTime} @ $room"
-                )
+                views.setTextViewText(R.id.widget_class_line, classLineText)
             } else {
                 views.setViewVisibility(R.id.widget_class_line, View.GONE)
             }
 
-            // 点击标题打开 App
+            val baseReq = 10000 + appWidgetId * 32
+
+            // 点击标题或课程条打开 App
             val openAppIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
-            views.setOnClickPendingIntent(
-                R.id.widget_header_area,
-                PendingIntent.getActivity(context, 9001 + appWidgetId, openAppIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val openAppPi = PendingIntent.getActivity(
+                context,
+                baseReq + 0,
+                openAppIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
+            views.setOnClickPendingIntent(R.id.widget_header_area, openAppPi)
+            views.setOnClickPendingIntent(R.id.widget_class_line, openAppPi)
 
             // 点击 + 打开新建待办
             val addIntent = Intent(context, MainActivity::class.java).apply {
@@ -133,42 +154,88 @@ class TodoWidgetProvider : AppWidgetProvider() {
             }
             views.setOnClickPendingIntent(
                 R.id.widget_btn_add,
-                PendingIntent.getActivity(context, 9100 + appWidgetId, addIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                PendingIntent.getActivity(
+                    context,
+                    baseReq + 1,
+                    addIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
 
             // 点击 ◐ 切换小组件外观风格
             val styleIntent = Intent(context, TodoWidgetProvider::class.java).apply {
                 action = ACTION_CYCLE_STYLE
                 putExtra(EXTRA_WIDGET_ID, appWidgetId)
+                data = Uri.parse("muwidget://action/style/$appWidgetId")
             }
             views.setOnClickPendingIntent(
                 R.id.widget_btn_style,
-                PendingIntent.getBroadcast(context, 9200 + appWidgetId, styleIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                PendingIntent.getBroadcast(
+                    context,
+                    baseReq + 2,
+                    styleIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
 
             // 点击 ↻ 刷新小组件
             val refIntent = Intent(context, TodoWidgetProvider::class.java).apply {
                 action = ACTION_REFRESH
+                putExtra(EXTRA_WIDGET_ID, appWidgetId)
+                data = Uri.parse("muwidget://action/refresh/$appWidgetId")
             }
             views.setOnClickPendingIntent(
                 R.id.widget_btn_refresh,
-                PendingIntent.getBroadcast(context, 9300 + appWidgetId, refIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                PendingIntent.getBroadcast(
+                    context,
+                    baseReq + 3,
+                    refIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
             )
 
-            // 绑定完整列表 RemoteViewsService（传入 appWidgetId，按此小组件的样式和筛选模式渲染）
-            val svcIntent = Intent(context, TodoWidgetService::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
-                data = Uri.parse("muwidget://list/$appWidgetId/$filterMode/${palette.styleKey}")
+            // 空状态文案按当前视图更新
+            views.setTextViewText(R.id.widget_empty, WidgetDataBuilder.emptyHintForTodoFilter(filterMode))
+
+            // 绑定列表：API 31+ 直接内联 RemoteCollectionItems，彻底避免切换视图/皮肤时 RemoteViewsService 断连丢数据；
+            // 低版本固定 Intent.data 为 widgetId，避免重复销毁重建 factory 导致内容丢失。
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val rows = WidgetDataBuilder.buildTodoWidgetRows(
+                    state = state,
+                    holidays = holidays,
+                    timetable = tt,
+                    today = today,
+                    nowTime = nowTime,
+                    filter = filterMode,
+                    accentColor = palette.accentColor,
+                    classColor = palette.classColor
+                )
+                val builder = RemoteViews.RemoteCollectionItems.Builder()
+                    .setHasStableIds(true)
+                    .setViewTypeCount(1)
+                rows.take(WidgetDataBuilder.MAX_INLINE_ITEMS).forEach { row ->
+                    builder.addItem(row.stableId, WidgetDataBuilder.bindRowView(context, row, palette))
+                }
+                views.setRemoteAdapter(R.id.widget_list, builder.build())
+            } else {
+                val svcIntent = Intent(context, TodoWidgetService::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    data = Uri.parse("muwidget://list/$appWidgetId")
+                }
+                @Suppress("DEPRECATION")
+                views.setRemoteAdapter(R.id.widget_list, svcIntent)
             }
-            views.setRemoteAdapter(R.id.widget_list, svcIntent)
             views.setEmptyView(R.id.widget_list, R.id.widget_empty)
 
-            // 列表项点击模板：直接切换完成态
+            // 列表项点击模板：待办/云邮切换完成态，课程行打开 App
             val toggleTemplate = Intent(context, TodoWidgetProvider::class.java).apply {
                 action = ACTION_TOGGLE_ITEM
+                data = Uri.parse("muwidget://action/toggle/$appWidgetId")
             }
             val togglePi = PendingIntent.getBroadcast(
-                context, 9400 + appWidgetId, toggleTemplate,
+                context,
+                baseReq + 4,
+                toggleTemplate,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
             )
             views.setPendingIntentTemplate(R.id.widget_list, togglePi)
@@ -191,12 +258,26 @@ class TodoWidgetProvider : AppWidgetProvider() {
                 action = ACTION_SET_FILTER
                 putExtra(EXTRA_WIDGET_ID, appWidgetId)
                 putExtra(EXTRA_FILTER_MODE, mode)
+                data = Uri.parse("muwidget://action/filter/$appWidgetId/$mode")
             }
-            val req = 9500 + appWidgetId * 10 + WidgetThemeHelper.FILTER_ORDER.indexOf(mode).coerceAtLeast(0)
+            val tabIdx = WidgetThemeHelper.FILTER_ORDER.indexOf(mode).coerceAtLeast(0)
+            val req = 10000 + appWidgetId * 32 + 10 + tabIdx
             views.setOnClickPendingIntent(
                 viewId,
                 PendingIntent.getBroadcast(context, req, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
             )
+        }
+
+        private fun updateOneWithCompatNotify(context: Context, widgetId: Int) {
+            try {
+                val mgr = AppWidgetManager.getInstance(context)
+                updateSingleWidget(context, mgr, widgetId)
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    @Suppress("DEPRECATION")
+                    mgr.notifyAppWidgetViewDataChanged(intArrayOf(widgetId), R.id.widget_list)
+                }
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -204,7 +285,17 @@ class TodoWidgetProvider : AppWidgetProvider() {
         for (id in appWidgetIds) {
             updateSingleWidget(context, appWidgetManager, id)
         }
-        appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_list)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && appWidgetIds.isNotEmpty()) {
+            @Suppress("DEPRECATION")
+            appWidgetManager.notifyAppWidgetViewDataChanged(appWidgetIds, R.id.widget_list)
+        }
+    }
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        for (id in appWidgetIds) {
+            WidgetThemeHelper.clearWidgetPrefs(context, id)
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -215,7 +306,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
                 val wid = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
                 if (wid != AppWidgetManager.INVALID_APPWIDGET_ID) {
                     WidgetThemeHelper.cycleStyleOverride(context, wid)
-                    requestUpdate(context)
+                    updateOneWithCompatNotify(context, wid)
                 }
             }
             ACTION_SET_FILTER -> {
@@ -223,12 +314,22 @@ class TodoWidgetProvider : AppWidgetProvider() {
                 val mode = intent.getStringExtra(EXTRA_FILTER_MODE).orEmpty()
                 if (wid != AppWidgetManager.INVALID_APPWIDGET_ID && mode.isNotEmpty()) {
                     WidgetThemeHelper.setFilterMode(context, wid, mode)
-                    requestUpdate(context)
+                    updateOneWithCompatNotify(context, wid)
                 }
             }
             ACTION_TOGGLE_ITEM -> {
                 val kind = intent.getStringExtra(EXTRA_ITEM_KIND).orEmpty()
                 val itemId = intent.getStringExtra(EXTRA_ITEM_ID).orEmpty()
+                if (kind == "course") {
+                    try {
+                        val openIntent = Intent(context, MainActivity::class.java).apply {
+                            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                        }
+                        context.startActivity(openIntent)
+                    } catch (_: Throwable) {
+                    }
+                    return
+                }
                 if (itemId.isEmpty()) return
                 try {
                     val repo = WorkbenchRepository(context)
@@ -245,7 +346,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
                                 if (t.id != itemId) t
                                 else {
                                     val set = t.doneDates.toMutableSet()
-                                    if (t.type == TodoType.ONCE) {
+                                    if (TodoEngine.isSingleCompletion(t.type)) {
                                         if (set.isNotEmpty()) set.clear() else set.add(tk)
                                     } else {
                                         if (tk in set) set.remove(tk) else set.add(tk)

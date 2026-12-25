@@ -71,11 +71,11 @@
             </intent-filter>
         </receiver>
 
-        <!-- 安卓桌面小组件 1：完整可滚动待办清单（支持今日 / 全部 / 云邮切换与多套皮肤） -->
+        <!-- 安卓桌面小组件 1：完整可滚动待办与课表清单（支持今日 / 课程 / 全部 / 云邮切换与多套皮肤） -->
         <receiver
             android:name=".widget.TodoWidgetProvider"
             android:exported="true"
-            android:label="MU 待办清单（完整）">
+            android:label="MU 待办与课表（完整）">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="com.mu.workbench.widget.ACTION_TOGGLE_ITEM" />
@@ -102,8 +102,30 @@
                 android:resource="@xml/compact_widget_info" />
         </receiver>
 
+        <!-- 安卓桌面小组件 3：独立课程表（支持今日 / 明日 / 近7天切换与多套皮肤） -->
+        <receiver
+            android:name=".widget.ScheduleWidgetProvider"
+            android:exported="true"
+            android:label="MU 课程表">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.mu.workbench.widget.SCHED_REFRESH" />
+                <action android:name="com.mu.workbench.widget.SCHED_CYCLE_STYLE" />
+                <action android:name="com.mu.workbench.widget.SCHED_SET_MODE" />
+                <action android:name="com.mu.workbench.widget.SCHED_OPEN_APP" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/schedule_widget_info" />
+        </receiver>
+
         <service
             android:name=".widget.TodoWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
+        <service
+            android:name=".widget.ScheduleWidgetService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 

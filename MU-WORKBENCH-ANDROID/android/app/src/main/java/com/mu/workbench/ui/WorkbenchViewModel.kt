@@ -610,7 +610,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 if (t.id != todoId) t
                 else {
                     val nextDone = t.doneDates.toMutableSet()
-                    if (t.type == TodoType.ONCE) {
+                    if (TodoEngine.isSingleCompletion(t.type)) {
                         if (nextDone.isNotEmpty()) nextDone.clear() else nextDone.add(dateKey)
                     } else {
                         if (dateKey in nextDone) nextDone.remove(dateKey) else nextDone.add(dateKey)
@@ -670,14 +670,27 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun postponeTodoToTomorrow(todoId: String) {
-        val tomorrow = TodoEngine.formatDate(LocalDate.now().plusDays(1))
+        val tomorrowDate = LocalDate.now().plusDays(1)
+        val tomorrow = TodoEngine.formatDate(tomorrowDate)
         val nowMs = System.currentTimeMillis()
+        var toastMsg = "已顺延到明天（$tomorrow）"
         updateState(rescheduleAlarms = true) { s ->
             s.copy(todos = s.todos.map { t ->
-                if (t.id != todoId) t else t.copy(postponedUntil = tomorrow, date = if (t.type == TodoType.ONCE) tomorrow else t.date, updatedAt = nowMs)
+                if (t.id != todoId) t
+                else if (t.type == TodoType.SPAN) {
+                    val bounds = TodoEngine.spanBounds(t)
+                    val curEnd = bounds?.second ?: LocalDate.now()
+                    val candidate = curEnd.plusDays(1)
+                    val newEndDate = if (candidate.isAfter(tomorrowDate)) candidate else tomorrowDate
+                    val newEnd = TodoEngine.formatDate(newEndDate)
+                    toastMsg = "截止日期已顺延至 $newEnd"
+                    t.copy(endDate = newEnd, postponedUntil = "", updatedAt = nowMs)
+                } else {
+                    t.copy(postponedUntil = tomorrow, date = if (t.type == TodoType.ONCE) tomorrow else t.date, updatedAt = nowMs)
+                }
             })
         }
-        toast("已顺延到明天（$tomorrow）")
+        toast(toastMsg)
     }
 
     fun deleteTodoWithUndo(todo: TodoItem) {

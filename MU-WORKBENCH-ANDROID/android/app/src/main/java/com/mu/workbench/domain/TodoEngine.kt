@@ -61,6 +61,39 @@ object TodoEngine {
         DayOfWeek.SATURDAY -> 6
     }
 
+    fun isSingleCompletion(type: TodoType): Boolean =
+        type == TodoType.ONCE || type == TodoType.SPAN
+
+    fun spanBounds(todo: TodoItem): Pair<LocalDate, LocalDate>? {
+        val start = parseDate(todo.date) ?: return null
+        val rawEnd = parseDate(todo.endDate.ifEmpty { todo.date }) ?: start
+        val end = if (rawEnd.isBefore(start)) start else rawEnd
+        return start to end
+    }
+
+    fun spanShortCountdown(todo: TodoItem, today: LocalDate = LocalDate.now()): String {
+        val (start, end) = spanBounds(todo) ?: return ""
+        return when {
+            today.isBefore(start) -> "${ChronoUnit.DAYS.between(today, start)}天后起"
+            today.isEqual(end) -> "今日截止"
+            today.isBefore(end) -> {
+                val left = ChronoUnit.DAYS.between(today, end)
+                if (left == 1L) "明日截止" else "剩${left}天"
+            }
+            else -> "逾期${ChronoUnit.DAYS.between(end, today)}天"
+        }
+    }
+
+    fun spanStatusLabel(todo: TodoItem, today: LocalDate = LocalDate.now()): String {
+        val (start, end) = spanBounds(todo) ?: return ""
+        val range = if (start == end) {
+            "${start.monthValue}/${start.dayOfMonth}"
+        } else {
+            "${start.monthValue}/${start.dayOfMonth}-${end.monthValue}/${end.dayOfMonth}"
+        }
+        return "$range · ${spanShortCountdown(todo, today)}"
+    }
+
     fun hitsOnDate(
         todo: TodoItem,
         dateKey: String,
@@ -72,6 +105,10 @@ object TodoEngine {
             TodoType.ONCE -> {
                 val base = todo.postponedUntil.ifEmpty { todo.date }
                 base == dateKey
+            }
+            TodoType.SPAN -> {
+                val (start, end) = spanBounds(todo) ?: return false
+                !date.isBefore(start) && !date.isAfter(end)
             }
             TodoType.DAILY -> true
             TodoType.WORKDAY -> isWorkday(date, state, builtin)
@@ -88,19 +125,19 @@ object TodoEngine {
     }
 
     fun isDoneOnDate(todo: TodoItem, dateKey: String): Boolean {
-        return if (todo.type == TodoType.ONCE) todo.doneDates.isNotEmpty()
+        return if (isSingleCompletion(todo.type)) todo.doneDates.isNotEmpty()
         else dateKey in todo.doneDates
     }
 
-    /** 重复待办的子步骤按日独立记录，第二天自动重置；单次待办沿用 step.done 兼容旧数据 */
+    /** 重复待办的子步骤按日独立记录，第二天自动重置；单次/跨度待办沿用 step.done 跨天持久保留 */
     fun isSubStepDoneOnDate(todo: TodoItem, step: SubStep, dateKey: String): Boolean {
-        return if (todo.type == TodoType.ONCE) step.done
+        return if (isSingleCompletion(todo.type)) step.done
         else step.id in (todo.subDoneDates[dateKey] ?: emptySet())
     }
 
     fun toggleSubStepOnDate(todo: TodoItem, stepId: String, dateKey: String): TodoItem {
         val nowMs = System.currentTimeMillis()
-        if (todo.type == TodoType.ONCE) {
+        if (isSingleCompletion(todo.type)) {
             return todo.copy(
                 subSteps = todo.subSteps.map { st ->
                     if (st.id == stepId) st.copy(done = !st.done) else st
@@ -269,6 +306,22 @@ object TodoEngine {
                     } else if (diff > 0L && !done) {
                         // 逾期未完成自动顺延到今日并标出逾期天数
                         out += TodayOccurrence(t, diff, false)
+                    }
+                }
+            } else if (t.type == TodoType.SPAN) {
+                val bounds = spanBounds(t)
+                if (bounds != null) {
+                    val (start, end) = bounds
+                    val done = isDoneOnDate(t, tk)
+                    if (!today.isBefore(start) && !today.isAfter(end)) {
+                        if (!done) {
+                            out += TodayOccurrence(t, 0L, false)
+                        } else if (tk in t.doneDates) {
+                            // 当天刚勾完时保留在今日列表方便反选撤销，次日起不再打扰
+                            out += TodayOccurrence(t, 0L, true)
+                        }
+                    } else if (today.isAfter(end) && !done) {
+                        out += TodayOccurrence(t, ChronoUnit.DAYS.between(end, today), false)
                     }
                 }
             } else if (hitsOnDate(t, tk, state, builtin)) {

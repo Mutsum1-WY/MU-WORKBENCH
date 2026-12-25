@@ -59,12 +59,47 @@ enum TodoEngine {
         return w == 1 ? 7 : w - 1
     }
 
+    static func isSingleCompletion(_ type: TodoType) -> Bool {
+        type == .once || type == .span
+    }
+
+    static func spanBounds(todo: TodoItem) -> (start: Date, end: Date)? {
+        guard let start = parseDate(todo.date) else { return nil }
+        let rawEnd = todo.endDate.isEmpty ? start : (parseDate(todo.endDate) ?? start)
+        let end = daysBetween(start, rawEnd) < 0 ? start : rawEnd
+        return (start, end)
+    }
+
+    static func spanShortCountdown(todo: TodoItem, today: Date = Date()) -> String {
+        guard let (start, end) = spanBounds(todo: todo) else { return "" }
+        let toStart = daysBetween(today, start)
+        if toStart > 0 { return "\(toStart)天后起" }
+        let toEnd = daysBetween(today, end)
+        if toEnd == 0 { return "今日截止" }
+        if toEnd == 1 { return "明日截止" }
+        if toEnd > 1 { return "剩\(toEnd)天" }
+        return "逾期\(-toEnd)天"
+    }
+
+    static func spanStatusLabel(todo: TodoItem, today: Date = Date()) -> String {
+        guard let (start, end) = spanBounds(todo: todo) else { return "" }
+        let sm = calendar.component(.month, from: start)
+        let sd = calendar.component(.day, from: start)
+        let em = calendar.component(.month, from: end)
+        let ed = calendar.component(.day, from: end)
+        let range = (sm == em && sd == ed) ? "\(sm)/\(sd)" : "\(sm)/\(sd)-\(em)/\(ed)"
+        return "\(range) · \(spanShortCountdown(todo: todo, today: today))"
+    }
+
     static func hitsOnDate(todo: TodoItem, dateKey: String, state: WorkbenchState, builtin: [String: HolidayEntry]) -> Bool {
         guard let date = parseDate(dateKey) else { return false }
         switch todo.type {
         case .once:
             let base = todo.postponedUntil.isEmpty ? todo.date : todo.postponedUntil
             return base == dateKey
+        case .span:
+            guard let (start, end) = spanBounds(todo: todo) else { return false }
+            return daysBetween(start, date) >= 0 && daysBetween(date, end) >= 0
         case .daily:
             return true
         case .workday:
@@ -85,7 +120,7 @@ enum TodoEngine {
     }
 
     static func isDoneOnDate(todo: TodoItem, dateKey: String) -> Bool {
-        if todo.type == .once { return !todo.doneDates.isEmpty }
+        if isSingleCompletion(todo.type) { return !todo.doneDates.isEmpty }
         return todo.doneDates.contains(dateKey)
     }
 
@@ -109,6 +144,21 @@ enum TodoEngine {
                         out.append(TodayOccurrence(todo: t, overdueDays: 0, isDone: done))
                     } else if diff > 0 && !done {
                         out.append(TodayOccurrence(todo: t, overdueDays: diff, isDone: false))
+                    }
+                }
+            } else if t.type == .span {
+                if let (start, end) = spanBounds(todo: t) {
+                    let done = isDoneOnDate(todo: t, dateKey: tk)
+                    let fromStart = daysBetween(start, today)
+                    let toEnd = daysBetween(today, end)
+                    if fromStart >= 0 && toEnd >= 0 {
+                        if !done {
+                            out.append(TodayOccurrence(todo: t, overdueDays: 0, isDone: false))
+                        } else if t.doneDates.contains(tk) {
+                            out.append(TodayOccurrence(todo: t, overdueDays: 0, isDone: true))
+                        }
+                    } else if toEnd < 0 && !done {
+                        out.append(TodayOccurrence(todo: t, overdueDays: -toEnd, isDone: false))
                     }
                 }
             } else if hitsOnDate(todo: t, dateKey: tk, state: state, builtin: builtin) {

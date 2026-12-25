@@ -9,6 +9,7 @@ struct TodoEditorSheet: View {
     @State private var title: String = ""
     @State private var type: TodoType = .once
     @State private var date: Date = Date()
+    @State private var endDate: Date = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
     @State private var weekdays: Set<Int> = [1, 3, 5]
     @State private var monthDaysText: String = "1, 15"
     @State private var interval: Int = 2
@@ -62,6 +63,13 @@ struct TodoEditorSheet: View {
 
                     if type == .once || type == .intervalDays {
                         DatePicker(type == .once ? "日期" : "起始日期", selection: $date, displayedComponents: .date)
+                    }
+                    if type == .span {
+                        DatePicker("开始日期", selection: $date, displayedComponents: .date)
+                            .onChange(of: date) { newStart in
+                                if endDate < newStart { endDate = newStart }
+                            }
+                        DatePicker("截止日期", selection: $endDate, in: date..., displayedComponents: .date)
                     }
                     if type == .intervalDays {
                         Stepper("每 \(interval) 天一次", value: $interval, in: 2...90)
@@ -138,6 +146,11 @@ struct TodoEditorSheet: View {
         title = it.title
         type = it.type
         date = TodoEngine.parseDate(it.date) ?? Date()
+        if let e = TodoEngine.parseDate(it.endDate), e >= date {
+            endDate = e
+        } else {
+            endDate = Calendar.current.date(byAdding: .day, value: 7, to: date) ?? date
+        }
         weekdays = Set(it.weekdays)
         monthDaysText = it.monthDays.map(String.init).joined(separator: ", ")
         interval = max(2, it.interval)
@@ -167,6 +180,12 @@ struct TodoEditorSheet: View {
         item.title = cleanTitle
         item.type = type
         item.date = TodoEngine.formatDate(date)
+        if type == .span {
+            let finalEnd = endDate < date ? date : endDate
+            item.endDate = TodoEngine.formatDate(finalEnd)
+        } else {
+            item.endDate = ""
+        }
         item.weekdays = Array(weekdays).sorted()
         item.monthDays = mDays
         item.interval = interval

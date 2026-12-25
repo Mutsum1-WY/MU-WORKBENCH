@@ -430,8 +430,16 @@ fun CalendarScreen(vm: WorkbenchViewModel) {
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text(
-                                        if (t.type == TodoType.ONCE) (t.doneDates.firstOrNull() ?: "已完成")
-                                        else "${t.type.label} · 完成 ${t.doneDates.size} 次",
+                                        when (t.type) {
+                                            TodoType.ONCE -> t.doneDates.firstOrNull() ?: "已完成"
+                                            TodoType.SPAN -> {
+                                                val sShort = t.date.drop(5)
+                                                val eShort = t.endDate.ifEmpty { t.date }.drop(5)
+                                                val doneAt = t.doneDates.firstOrNull().orEmpty()
+                                                if (doneAt.isNotEmpty()) "$sShort~$eShort · 完成于 $doneAt" else "$sShort~$eShort · 已完成"
+                                            }
+                                            else -> "${t.type.label} · 完成 ${t.doneDates.size} 次"
+                                        },
                                         fontSize = 11.sp,
                                         color = mu.ink3
                                     )

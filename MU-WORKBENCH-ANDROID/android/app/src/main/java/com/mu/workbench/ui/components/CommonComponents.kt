@@ -1227,7 +1227,34 @@ fun TodoCardRow(
                                     Text(todo.remindTime, color = mu.ink3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                                 }
                             }
-                            if (todo.type.key != "once") {
+                            if (todo.type == com.mu.workbench.data.TodoType.SPAN) {
+                                val refDate = com.mu.workbench.domain.TodoEngine.parseDate(dateKey) ?: java.time.LocalDate.now()
+                                val bounds = com.mu.workbench.domain.TodoEngine.spanBounds(todo)
+                                if (bounds != null) {
+                                    val (sDate, eDate) = bounds
+                                    val rangeTxt = if (sDate == eDate) {
+                                        "${sDate.monthValue}/${sDate.dayOfMonth}"
+                                    } else {
+                                        "${sDate.monthValue}/${sDate.dayOfMonth}-${eDate.monthValue}/${eDate.dayOfMonth}"
+                                    }
+                                    val label = if (overdueDays > 0 && !isDone) rangeTxt
+                                    else com.mu.workbench.domain.TodoEngine.spanStatusLabel(todo, refDate)
+                                    val daysLeft = java.time.temporal.ChronoUnit.DAYS.between(refDate, eDate)
+                                    val chipBg = when {
+                                        isDone -> mu.surface2
+                                        overdueDays > 0 -> mu.danger.copy(alpha = 0.14f)
+                                        daysLeft in 0L..1L -> mu.warn.copy(alpha = 0.16f)
+                                        else -> Color(0xFF7C3AED).copy(alpha = 0.16f)
+                                    }
+                                    val chipFg = when {
+                                        isDone -> mu.ink3
+                                        overdueDays > 0 -> mu.danger
+                                        daysLeft in 0L..1L -> mu.warn
+                                        else -> Color(0xFF7C3AED)
+                                    }
+                                    MuChip(label, chipBg, chipFg)
+                                }
+                            } else if (todo.type.key != "once") {
                                 Text(todo.type.label, color = mu.ink3, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }

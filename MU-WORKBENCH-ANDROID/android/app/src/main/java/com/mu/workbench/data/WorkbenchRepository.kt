@@ -146,6 +146,7 @@ class WorkbenchRepository(private val ctx: Context) {
                     title = t.optString("title", "未命名待办"),
                     type = TodoType.fromKey(t.optString("type")),
                     date = t.optString("date"),
+                    endDate = t.optString("endDate"),
                     weekdays = wds,
                     monthDays = mds,
                     interval = t.optInt("interval", 2).coerceAtLeast(1),
@@ -755,6 +756,7 @@ class WorkbenchRepository(private val ctx: Context) {
                     put("title", t.title)
                     put("type", t.type.key)
                     put("date", t.date)
+                    put("endDate", t.endDate)
                     put("weekdays", JSONArray(t.weekdays))
                     put("monthDays", JSONArray(t.monthDays))
                     put("interval", t.interval)

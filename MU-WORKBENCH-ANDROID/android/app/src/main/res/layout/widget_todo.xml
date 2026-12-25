@@ -94,7 +94,7 @@
         android:progress="0"
         android:progressDrawable="@drawable/widget_progress" />
 
-    <!-- 模式切换标签：今日 / 全部 / 云邮（解决只能看部分待办的问题） -->
+    <!-- 模式切换标签：今日 / 课程 / 全部 / 云邮 -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -107,36 +107,65 @@
             android:layout_height="25dp"
             android:layout_weight="1"
             android:background="@drawable/widget_pill_on"
+            android:ellipsize="end"
             android:gravity="center"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:singleLine="true"
             android:text="今日"
             android:textColor="#FFFFFF"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_tab_course"
+            android:layout_width="0dp"
+            android:layout_height="25dp"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:background="@drawable/widget_pill_off_dark"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:singleLine="true"
+            android:text="课程"
+            android:textColor="#B0B8C8"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_tab_all"
             android:layout_width="0dp"
             android:layout_height="25dp"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:background="@drawable/widget_pill_off_dark"
+            android:ellipsize="end"
             android:gravity="center"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:singleLine="true"
             android:text="全部"
             android:textColor="#B0B8C8"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/widget_tab_ucloud"
             android:layout_width="0dp"
             android:layout_height="25dp"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="4dp"
             android:layout_weight="1"
             android:background="@drawable/widget_pill_off_dark"
+            android:ellipsize="end"
             android:gravity="center"
+            android:paddingStart="2dp"
+            android:paddingEnd="2dp"
+            android:singleLine="true"
             android:text="云邮"
             android:textColor="#B0B8C8"
-            android:textSize="11sp"
+            android:textSize="10.5sp"
             android:textStyle="bold" />
     </LinearLayout>
 

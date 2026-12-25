@@ -68,6 +68,7 @@ enum class AccentStyle(val key: String, val label: String, val hex: Long, val he
 
 enum class TodoType(val key: String, val label: String, val desc: String) {
     ONCE("once", "单次", "仅在指定日期出现；逾期未做会自动顺延到今天"),
+    SPAN("span", "跨度", "设定起止日期的长期待办；期间持续出现在今日待办与小组件，勾选一次即完成，超期未做自动顺延提醒"),
     DAILY("daily", "每日", "每天都会出现在今日待办"),
     WORKDAY("workday", "工作日", "周一至周五，自动跳过法定节假日，调休补班日自动包含"),
     HOLIDAY("holiday", "休息日", "周末及法定节假日出现，自动跳过调休工作日"),
@@ -113,7 +114,8 @@ data class TodoItem(
     val id: String,
     val title: String,
     val type: TodoType = TodoType.ONCE,
-    val date: String = "",                  // YYYY-MM-DD (once / interval start)
+    val date: String = "",                  // YYYY-MM-DD (once / span start / interval start)
+    val endDate: String = "",               // YYYY-MM-DD (span deadline)
     val weekdays: List<Int> = emptyList(),  // 0=Sun..6=Sat
     val monthDays: List<Int> = emptyList(), // 1..31
     val interval: Int = 2,

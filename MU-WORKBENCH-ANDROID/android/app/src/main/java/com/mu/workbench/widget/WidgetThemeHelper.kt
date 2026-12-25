@@ -11,8 +11,9 @@ object WidgetThemeHelper {
 
     private const val PREFS = "mu_widget_prefs"
 
-    val STYLE_ORDER = listOf("auto", "light", "dark", "glass", "p5r", "p3r", "construct", "oled")
-    val FILTER_ORDER = listOf("today", "all", "ucloud")
+    val STYLE_ORDER = listOf("auto", "light", "dark", "glass", "p5r", "p3r", "brutal", "clay", "construct", "oled")
+    val FILTER_ORDER = listOf("today", "course", "all", "ucloud")
+    val SCHEDULE_MODE_ORDER = listOf("today", "tomorrow", "week")
 
     data class WidgetPalette(
         val styleKey: String,
@@ -39,18 +40,39 @@ object WidgetThemeHelper {
         val idx = STYLE_ORDER.indexOf(cur).coerceAtLeast(0)
         val next = STYLE_ORDER[(idx + 1) % STYLE_ORDER.size]
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString("style_$widgetId", next).apply()
+            .edit().putString("style_$widgetId", next).commit()
         return next
     }
 
     fun getFilterMode(ctx: Context, widgetId: Int): String =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString("filter_$widgetId", "today") ?: "today"
+            .getString("filter_$widgetId", "today")
+            ?.takeIf { it in FILTER_ORDER } ?: "today"
 
     fun setFilterMode(ctx: Context, widgetId: Int, mode: String) {
         val valid = if (mode in FILTER_ORDER) mode else "today"
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putString("filter_$widgetId", valid).apply()
+            .edit().putString("filter_$widgetId", valid).commit()
+    }
+
+    fun getScheduleMode(ctx: Context, widgetId: Int): String =
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("sched_mode_$widgetId", "today")
+            ?.takeIf { it in SCHEDULE_MODE_ORDER } ?: "today"
+
+    fun setScheduleMode(ctx: Context, widgetId: Int, mode: String) {
+        val valid = if (mode in SCHEDULE_MODE_ORDER) mode else "today"
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("sched_mode_$widgetId", valid).commit()
+    }
+
+    fun clearWidgetPrefs(ctx: Context, widgetId: Int) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .remove("style_$widgetId")
+            .remove("filter_$widgetId")
+            .remove("sched_mode_$widgetId")
+            .apply()
     }
 
     fun resolvePalette(ctx: Context, state: WorkbenchState, widgetId: Int): WidgetPalette {
