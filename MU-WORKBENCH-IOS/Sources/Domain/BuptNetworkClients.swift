@@ -1577,6 +1577,24 @@ enum BuptNetworkClients {
         }
         trace.append("   ↳ 课表页到手（\(kbRes.body.count) 字节）")
 
+        var mainStart = ""
+        var mainWeeks = 0
+        var mainCurWeek = -1
+        do {
+            let mainRes = try await jwHttpFollow(url: "\(jwBase)/jsxsd/framework/xsMain_new.jsp?t1=1", jar: jar)
+            if mainRes.code == 200 && !jwIsLoginPage(mainRes.body) {
+                let info = parseJwMainWeekInfo(mainRes.body)
+                mainStart = info.0
+                mainWeeks = info.1
+                mainCurWeek = info.2
+                if !mainStart.isEmpty {
+                    trace.append("   ↳ 教务首页当前第 \(mainCurWeek) 周 / 共 \(mainWeeks) 周 → 第 1 周周一 \(mainStart)")
+                }
+            }
+        } catch {
+            trace.append("   ! 教务首页周次校准失败（将回退周历解析）：\(error.localizedDescription)")
+        }
+
         var weeksHtml = ""
         do {
             let wkRes = try await jwHttpFollow(url: "\(jwBase)/jsxsd/jxzl/jxzl_query", jar: jar)
@@ -1589,6 +1607,21 @@ enum BuptNetworkClients {
         }
 
         let (parsedStart, parsedWeeks, parsedSemLabel) = parseJwWeeksPage(weeksHtml)
+        var calibratedJxzlStart = parsedStart
+        if mainStart.isEmpty && !parsedStart.isEmpty {
+            do {
+                let probeRes = try await jwHttpFollow(url: "\(jwBase)/jsxsd/framework/main_index_loadkb.jsp?rq=\(parsedStart)", jar: jar)
+                if probeRes.code == 200 && !jwIsLoginPage(probeRes.body),
+                   let probeWeek = parseJwLoadKbWeek(probeRes.body),
+                   probeWeek >= 0 && probeWeek <= 2 && probeWeek != 1,
+                   let baseDate = TodoEngine.parseDate(parsedStart),
+                   let adjusted = Calendar(identifier: .gregorian).date(byAdding: .day, value: (1 - probeWeek) * 7, to: baseDate) {
+                    calibratedJxzlStart = TodoEngine.formatDate(adjusted)
+                    trace.append("   ↳ 周历基准日期 \(parsedStart) 实为第 \(probeWeek) 周，已校正第 1 周周一为 \(calibratedJxzlStart)")
+                }
+            } catch {}
+        }
+
         let parsed = try parseJwKbHtml(kbRes.body, periods: fallbackPeriods, defaultTotalWeeks: max(fallbackTotalWeeks, 19))
         trace.append("⑤ 解析出 \(parsed.count) 条课程")
 
@@ -1601,14 +1634,16 @@ enum BuptNetworkClients {
             }
         }
 
-        let finalStart = !parsedStart.isEmpty ? parsedStart : (!fallbackStartMonday.isEmpty ? fallbackStartMonday : "2026-08-31")
+        let finalStart = !mainStart.isEmpty ? mainStart : (!calibratedJxzlStart.isEmpty ? calibratedJxzlStart : (!fallbackStartMonday.isEmpty ? fallbackStartMonday : "2026-08-31"))
+        let calWeeks = mainWeeks > 0 ? mainWeeks : parsedWeeks
         let finalWeeks: Int
-        if maxCourseWeek > 0 { finalWeeks = min(max(maxCourseWeek, 16), 28) }
-        else if parsedWeeks > 0 { finalWeeks = min(max(parsedWeeks, 16), 28) }
+        if calWeeks > 0 && maxCourseWeek > 0 { finalWeeks = min(max(max(calWeeks, maxCourseWeek), 16), 28) }
+        else if maxCourseWeek > 0 { finalWeeks = min(max(maxCourseWeek, 16), 28) }
+        else if calWeeks > 0 { finalWeeks = min(max(calWeeks, 16), 28) }
         else if fallbackTotalWeeks > 0 { finalWeeks = fallbackTotalWeeks }
         else { finalWeeks = 19 }
 
-        if parsedStart.isEmpty { trace.append("   ! 周历未识别出第 1 周，使用兜底「\(finalStart)」") }
+        if mainStart.isEmpty && calibratedJxzlStart.isEmpty { trace.append("   ! 未识别出第 1 周，使用兜底「\(finalStart)」") }
         else { trace.append("   ✓ 开学第 1 周周一：\(finalStart) · 共 \(finalWeeks) 周") }
 
         let td = TimetableData(
@@ -1624,6 +1659,36 @@ enum BuptNetworkClients {
         return TimetableFetchResult(timetable: td, startMonday: finalStart, totalWeeks: finalWeeks, trace: trace)
     }
 
+    private static func parseJwMainWeekInfo(_ html: String, fallbackDate: Date = Date()) -> (String, Int, Int) {
+        if html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return ("", 0, -1) }
+        let scope = regexFirstGroup(#"id=["']li_showWeek["'][^>]*>([\s\S]{0,400}?)</div>"#, in: html, caseInsensitive: true) ?? html
+        guard let wkMatch = regexMatches(#"第\s*(\d+)\s*周(?:</[^>]+>|\s)*[/／]\s*(\d+)\s*周"#, in: scope).first,
+              wkMatch.numberOfRanges >= 3,
+              let curR = Range(wkMatch.range(at: 1), in: scope),
+              let totR = Range(wkMatch.range(at: 2), in: scope),
+              let curWeek = Int(scope[curR]),
+              let totalWeeks = Int(scope[totR]),
+              curWeek >= 0 && totalWeeks >= 1 else {
+            return ("", 0, -1)
+        }
+        let rqStr = regexFirstGroup(#"<input[^>]*id=["']rq["'][^>]*value=["'](\d{4}-\d{2}-\d{2})["']"#, in: html, caseInsensitive: true)
+            ?? regexFirstGroup(#"<input[^>]*value=["'](\d{4}-\d{2}-\d{2})["'][^>]*id=["']rq["']"#, in: html, caseInsensitive: true)
+        let refDate = rqStr.flatMap { TodoEngine.parseDate($0) } ?? fallbackDate
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
+        let iso = TodoEngine.isoWeekday(refDate)
+        guard let refMon = cal.date(byAdding: .day, value: -(iso - 1), to: refDate),
+              let week1Mon = cal.date(byAdding: .day, value: -(curWeek - 1) * 7, to: refMon) else {
+            return ("", 0, -1)
+        }
+        return (TodoEngine.formatDate(week1Mon), totalWeeks, curWeek)
+    }
+
+    private static func parseJwLoadKbWeek(_ html: String) -> Int? {
+        guard let raw = regexFirstGroup(#"第\s*(\d+)\s*周"#, in: html) else { return nil }
+        return Int(raw)
+    }
+
     private static func parseJwWeeksPage(_ html: String) -> (String, Int, String) {
         if html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return ("", 0, "") }
         let plain = stripHtml(html)
@@ -1636,11 +1701,13 @@ enum BuptNetworkClients {
             let t = (plain[r3] == "一" || plain[r3] == "1") ? "1" : "2"
             semLabel = "\(plain[r1])-\(plain[r2]) 学年 第 \(t) 学期"
         }
-        var startMonday = ""
-        var totalWeeks = 0
+        struct WeekRow { let rawLabel: String; let weekNo: Int; let monday: Date? }
+        var weekRows: [WeekRow] = []
         let tableHtml = regexFirstGroup(#"<table[^>]*id=["']kbtable["'][^>]*>([\s\S]*?)</table>"#, in: html, caseInsensitive: true)
             ?? regexFirstGroup(#"<table[^>]*>([\s\S]*?\d{4}年\d{1,2}月\d{1,2}[\s\S]*?)</table>"#, in: html, caseInsensitive: true)
             ?? ""
+        var cal = Calendar(identifier: .gregorian)
+        cal.firstWeekday = 2
         if !tableHtml.isEmpty {
             let rows = regexMatches(#"<tr[^>]*>([\s\S]*?)</tr>"#, in: tableHtml, caseInsensitive: true)
             for rm in rows {
@@ -1649,34 +1716,42 @@ enum BuptNetworkClients {
                 let cells = regexMatches(#"<(?:td|th)([^>]*)>([\s\S]*?)</(?:td|th)>"#, in: rowStr, caseInsensitive: true)
                 if cells.count < 2 { continue }
                 guard let c0r = Range(cells[0].range(at: 2), in: rowStr) else { continue }
-                let wn = stripHtml(String(rowStr[c0r])).replacingOccurrences(of: #"[^\d]"#, with: "", options: .regularExpression)
+                let rawLabel = stripHtml(String(rowStr[c0r])).trimmingCharacters(in: .whitespacesAndNewlines)
+                let wn = rawLabel.replacingOccurrences(of: #"[^\d]"#, with: "", options: .regularExpression)
                 guard let weekNo = Int(wn) else { continue }
-                if weekNo > totalWeeks { totalWeeks = weekNo }
-                if weekNo >= 1 && startMonday.isEmpty {
-                    for c in 1..<cells.count {
-                        guard let ar = Range(cells[c].range(at: 1), in: rowStr) else { continue }
-                        let attrs = String(rowStr[ar])
-                        if let dm = regexMatches(#"(\d{4})[年-](\d{1,2})[月-](\d{1,2})"#, in: attrs).first,
-                           dm.numberOfRanges >= 4,
-                           let yR = Range(dm.range(at: 1), in: attrs),
-                           let mR = Range(dm.range(at: 2), in: attrs),
-                           let dR = Range(dm.range(at: 3), in: attrs),
-                           let y = Int(attrs[yR]), let mo = Int(attrs[mR]), let da = Int(attrs[dR]) {
-                            var cal = Calendar(identifier: .gregorian)
-                            cal.firstWeekday = 2
-                            if let dt = cal.date(from: DateComponents(year: y, month: mo, day: da)) {
-                                let iso = TodoEngine.isoWeekday(dt)
-                                if let mon = cal.date(byAdding: .day, value: -(iso - 1), to: dt) {
-                                    startMonday = TodoEngine.formatDate(mon)
-                                    break
-                                }
-                            }
+                var rowMonday: Date? = nil
+                for c in 1..<cells.count {
+                    guard let ar = Range(cells[c].range(at: 1), in: rowStr) else { continue }
+                    let attrs = String(rowStr[ar])
+                    if let dm = regexMatches(#"(\d{4})[年-](\d{1,2})[月-](\d{1,2})"#, in: attrs).first,
+                       dm.numberOfRanges >= 4,
+                       let yR = Range(dm.range(at: 1), in: attrs),
+                       let mR = Range(dm.range(at: 2), in: attrs),
+                       let dR = Range(dm.range(at: 3), in: attrs),
+                       let y = Int(attrs[yR]), let mo = Int(attrs[mR]), let da = Int(attrs[dR]) {
+                        if let dt = cal.date(from: DateComponents(year: y, month: mo, day: da)) {
+                            let iso = TodoEngine.isoWeekday(dt)
+                            rowMonday = cal.date(byAdding: .day, value: -(iso - 1), to: dt)
+                            break
                         }
                     }
                 }
+                weekRows.append(WeekRow(rawLabel: rawLabel, weekNo: weekNo, monday: rowMonday))
             }
         }
-        return (startMonday, totalWeeks, semLabel)
+        guard !weekRows.isEmpty else { return ("", 0, semLabel) }
+        let maxWeekNo = weekRows.map(\.weekNo).max() ?? 0
+        let hasZeroRow = weekRows.contains { $0.weekNo == 0 }
+        let isBareOneBasedWithWeek0 = !hasZeroRow && (weekRows.first.map { $0.weekNo == 1 && !$0.rawLabel.contains("周") } ?? false)
+        if isBareOneBasedWithWeek0 {
+            let mon = weekRows.first { $0.weekNo == 2 && $0.monday != nil }?.monday
+                ?? weekRows.first { $0.monday != nil }?.monday.flatMap { cal.date(byAdding: .day, value: 7, to: $0) }
+            let startStr = mon.map { TodoEngine.formatDate($0) } ?? ""
+            return (startStr, max(1, maxWeekNo - 1), semLabel)
+        } else {
+            let startStr = weekRows.first { $0.weekNo >= 1 && $0.monday != nil }?.monday.map { TodoEngine.formatDate($0) } ?? ""
+            return (startStr, maxWeekNo, semLabel)
+        }
     }
 
     private static func jwNormWeeks(_ src: String) -> String {

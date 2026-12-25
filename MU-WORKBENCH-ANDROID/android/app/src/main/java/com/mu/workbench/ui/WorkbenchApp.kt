@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -59,6 +60,7 @@ import com.mu.workbench.ui.components.MuPageBackground
 import com.mu.workbench.ui.components.MuTabTransition
 import com.mu.workbench.ui.components.ProjectEditorSheet
 import com.mu.workbench.ui.components.TodoEditorSheet
+import com.mu.workbench.ui.components.WidgetPinSheet
 import com.mu.workbench.ui.components.parallelogramShape
 import com.mu.workbench.ui.screens.*
 import com.mu.workbench.ui.theme.LocalMuColors
@@ -108,6 +110,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
     val editingTodo by vm.editingTodo.collectAsState()
     val showProjectEditor by vm.showProjectEditor.collectAsState()
     val editingProject by vm.editingProject.collectAsState()
+    val showWidgetPinSheet by vm.showWidgetPinSheet.collectAsState()
     val confirmDialog by vm.confirmDialog.collectAsState()
     val showWelcomeDialog by vm.showWelcomeDialog.collectAsState()
     val updateState by vm.updateState.collectAsState()
@@ -160,7 +163,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
         }
     }
 
-    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || confirmDialog != null || showWelcomeDialog || updateState.showDialog || tab != MainTab.TODAY
+    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || showWidgetPinSheet || confirmDialog != null || showWelcomeDialog || updateState.showDialog || tab != MainTab.TODAY
     BackHandler(enabled = hasOverlay) {
         vm.handleBack()
     }
@@ -218,6 +221,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
                     hasUpdate = updateState.hasUpdate,
                     busy = busyLabel != null,
                     onSettings = { vm.openSettings() },
+                    onWidgets = { vm.openWidgetPinSheet() },
                     onScan = { vm.openScanOverlay() }
                 )
             },
@@ -371,6 +375,14 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
                         }
                     }
                 } else null
+            )
+        }
+
+        // 桌面小组件一键添加弹窗
+        if (showWidgetPinSheet) {
+            WidgetPinSheet(
+                onDismiss = { vm.closeWidgetPinSheet() },
+                onToast = { vm.toast(it) }
             )
         }
 
@@ -655,6 +667,7 @@ private fun MuTopBar(
     hasUpdate: Boolean,
     busy: Boolean,
     onSettings: () -> Unit,
+    onWidgets: () -> Unit,
     onScan: () -> Unit
 ) {
     val mu = LocalMuColors.current
@@ -824,7 +837,10 @@ private fun MuTopBar(
                             ThemeStyle.CONSTRUCT -> 1.5.sp
                             else -> 0.sp
                         },
-                        fontSize = 15.sp
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (mu.skin == UiSkin.P3R) {
                         Box(
@@ -846,12 +862,22 @@ private fun MuTopBar(
                 Text(
                     text = todayText,
                     color = mu.chromeSoft,
-                    fontSize = 11.sp
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
-            // 右侧扫码与设置按钮（保留 P5R/P3R 线框质感 + 红点提醒）
+            Spacer(Modifier.width(6.dp))
+
+            // 右侧小组件、扫码与设置按钮（保留 P5R/P3R 线框质感 + 红点提醒）
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                MuTopActionBtn(
+                    icon = { Icon(Icons.Rounded.Widgets, contentDescription = "添加桌面小组件", tint = mu.chromeInk, modifier = Modifier.size(20.dp)) },
+                    showDot = false,
+                    onClick = onWidgets
+                )
                 MuTopActionBtn(
                     icon = { Icon(Icons.Rounded.QrCodeScanner, contentDescription = "扫码签到", tint = mu.chromeInk, modifier = Modifier.size(20.dp)) },
                     showDot = false,

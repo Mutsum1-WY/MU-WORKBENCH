@@ -2277,6 +2277,24 @@ object NativeClients {
         }
         trace += "   ↳ 课表页到手（${kbRes.body.length} 字节）"
 
+        var mainStart = ""
+        var mainWeeks = 0
+        var mainCurWeek = -1
+        try {
+            val mainRes = jwHttpFollow("$JW_BASE/jsxsd/framework/xsMain_new.jsp?t1=1", "GET", jar)
+            if (mainRes.code == 200 && !jwIsLoginPage(mainRes.body)) {
+                val info = parseJwMainWeekInfo(mainRes.body)
+                mainStart = info.first
+                mainWeeks = info.second
+                mainCurWeek = info.third
+                if (mainStart.isNotEmpty()) {
+                    trace += "   ↳ 教务首页当前第 $mainCurWeek 周 / 共 $mainWeeks 周 → 第 1 周周一 $mainStart"
+                }
+            }
+        } catch (e: Throwable) {
+            trace += "   ! 教务首页周次校准失败（将回退周历解析）：${e.message}"
+        }
+
         var weeksHtml = ""
         try {
             val wkRes = jwHttpFollow("$JW_BASE/jsxsd/jxzl/jxzl_query", "GET", jar)
@@ -2289,19 +2307,37 @@ object NativeClients {
         }
 
         val (parsedStart, parsedWeeks, parsedSemLabel) = parseJwWeeksPage(weeksHtml)
+        var calibratedJxzlStart = parsedStart
+        if (mainStart.isEmpty() && parsedStart.isNotEmpty()) {
+            try {
+                val probeRes = jwHttpFollow("$JW_BASE/jsxsd/framework/main_index_loadkb.jsp?rq=$parsedStart", "GET", jar)
+                if (probeRes.code == 200 && !jwIsLoginPage(probeRes.body)) {
+                    val probeWeek = parseJwLoadKbWeek(probeRes.body)
+                    if (probeWeek != null && probeWeek in 0..2 && probeWeek != 1) {
+                        val adjusted = LocalDate.parse(parsedStart).plusWeeks((1 - probeWeek).toLong()).toString()
+                        trace += "   ↳ 周历基准日期 $parsedStart 实为第 $probeWeek 周，已校正第 1 周周一为 $adjusted"
+                        calibratedJxzlStart = adjusted
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
         val maxCourseWeek = parseJwKbHtml(kbRes.body, fallbackPeriods, fallbackTotalWeeks.coerceAtLeast(19)).let { parsed ->
             val mw = parsed.flatMap { Regex("""\d+""").findAll(it.weeks).map { m -> m.value.toInt() } }.maxOrNull() ?: 0
             trace += "⑤ 解析出 ${parsed.size} 条课程"
             mw to parsed
         }
-        val finalStart = parsedStart.ifEmpty { fallbackStartMonday.ifEmpty { "2026-08-31" } }
+        val finalStart = mainStart.ifEmpty { calibratedJxzlStart }.ifEmpty { fallbackStartMonday.ifEmpty { "2026-08-31" } }
+        val calWeeks = if (mainWeeks > 0) mainWeeks else parsedWeeks
         val finalWeeks = when {
+            calWeeks > 0 && maxCourseWeek.first > 0 -> maxOf(calWeeks, maxCourseWeek.first).coerceIn(16, 28)
             maxCourseWeek.first > 0 -> maxCourseWeek.first.coerceIn(16, 28)
-            parsedWeeks > 0 -> parsedWeeks.coerceIn(16, 28)
+            calWeeks > 0 -> calWeeks.coerceIn(16, 28)
             fallbackTotalWeeks > 0 -> fallbackTotalWeeks
             else -> 19
         }
-        if (parsedStart.isEmpty()) trace += "   ! 周历未识别出第 1 周，使用兜底「$finalStart」"
+        if (mainStart.isEmpty() && calibratedJxzlStart.isEmpty()) trace += "   ! 未识别出第 1 周，使用兜底「$finalStart」"
         else trace += "   ✓ 开学第 1 周周一：$finalStart · 共 $finalWeeks 周"
 
         val td = TimetableData(
@@ -2317,6 +2353,38 @@ object NativeClients {
         return TimetableFetchResult(td, finalStart, finalWeeks, trace)
     }
 
+    internal fun parseJwMainWeekInfo(
+        html: String,
+        fallbackDate: LocalDate = LocalDate.now()
+    ): Triple<String, Int, Int> {
+        if (html.isBlank()) return Triple("", 0, -1)
+        val liMatch = Regex("""id=["']li_showWeek["'][^>]*>([\s\S]{0,400}?)</div>""", RegexOption.IGNORE_CASE).find(html)
+        val scope = liMatch?.groupValues?.get(1) ?: html
+        val wkMatch = Regex("""第\s*(\d+)\s*周(?:</[^>]+>|\s)*[/／]\s*(\d+)\s*周""").find(scope)
+            ?: return Triple("", 0, -1)
+        val curWeek = wkMatch.groupValues[1].toIntOrNull() ?: return Triple("", 0, -1)
+        val totalWeeks = wkMatch.groupValues[2].toIntOrNull() ?: 0
+        if (curWeek < 0 || totalWeeks < 1) return Triple("", 0, -1)
+
+        val rqStr = Regex("""<input[^>]*id=["']rq["'][^>]*value=["'](\d{4}-\d{2}-\d{2})["']""", RegexOption.IGNORE_CASE)
+            .find(html)?.groupValues?.get(1)
+            ?: Regex("""<input[^>]*value=["'](\d{4}-\d{2}-\d{2})["'][^>]*id=["']rq["']""", RegexOption.IGNORE_CASE)
+                .find(html)?.groupValues?.get(1)
+        val refDate = try {
+            if (!rqStr.isNullOrEmpty()) LocalDate.parse(rqStr) else fallbackDate
+        } catch (_: Throwable) {
+            fallbackDate
+        }
+        val refMon = refDate.minusDays((refDate.dayOfWeek.value - DayOfWeek.MONDAY.value).toLong())
+        val week1Monday = refMon.minusWeeks((curWeek - 1).toLong()).toString()
+        return Triple(week1Monday, totalWeeks, curWeek)
+    }
+
+    internal fun parseJwLoadKbWeek(html: String): Int? {
+        if (html.isBlank()) return null
+        return Regex("""第\s*(\d+)\s*周""").find(html)?.groupValues?.get(1)?.toIntOrNull()
+    }
+
     internal fun parseJwWeeksPage(html: String): Triple<String, Int, String> {
         if (html.isBlank()) return Triple("", 0, "")
         val plain = stripHtml(html)
@@ -2328,8 +2396,8 @@ object NativeClients {
             }
             semLabel = "${m.groupValues[1]}-${m.groupValues[2]} 学年 第 $t 学期"
         }
-        var startMonday = ""
-        var totalWeeks = 0
+        data class WeekRow(val rawLabel: String, val weekNo: Int, val monday: LocalDate?)
+        val rows = mutableListOf<WeekRow>()
         val tableHtml = Regex("""<table[^>]*id=["']kbtable["'][^>]*>([\s\S]*?)</table>""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)
             ?: Regex("""<table[^>]*>([\s\S]*?\d{4}年\d{1,2}月\d{1,2}[\s\S]*?)</table>""", RegexOption.IGNORE_CASE).find(html)?.groupValues?.get(1)
             ?: ""
@@ -2339,24 +2407,39 @@ object NativeClients {
             for (rm in rowRe.findAll(tableHtml)) {
                 val cells = tdRe.findAll(rm.groupValues[1]).toList()
                 if (cells.size < 2) continue
-                val wn = stripHtml(cells[0].groupValues[2]).replace(Regex("""[^\d]"""), "")
+                val rawLabel = stripHtml(cells[0].groupValues[2]).trim()
+                val wn = rawLabel.replace(Regex("""[^\d]"""), "")
                 val weekNo = wn.toIntOrNull() ?: continue
-                if (weekNo > totalWeeks) totalWeeks = weekNo
-                if (weekNo >= 1 && startMonday.isEmpty()) {
-                    for (c in 1 until cells.size) {
-                        val attrs = cells[c].groupValues[1]
-                        val dm = Regex("""(\d{4})年(\d{1,2})月(\d{1,2})""").find(attrs)
-                            ?: Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""").find(attrs)
-                        if (dm != null) {
-                            val dt = LocalDate.of(dm.groupValues[1].toInt(), dm.groupValues[2].toInt(), dm.groupValues[3].toInt())
-                            val off = dt.dayOfWeek.value - DayOfWeek.MONDAY.value
-                            val mon = dt.minusDays(off.toLong())
-                            startMonday = mon.toString()
-                            break
-                        }
+                var rowMonday: LocalDate? = null
+                for (c in 1 until cells.size) {
+                    val attrs = cells[c].groupValues[1]
+                    val dm = Regex("""(\d{4})年(\d{1,2})月(\d{1,2})""").find(attrs)
+                        ?: Regex("""(\d{4})-(\d{1,2})-(\d{1,2})""").find(attrs)
+                    if (dm != null) {
+                        val dt = LocalDate.of(dm.groupValues[1].toInt(), dm.groupValues[2].toInt(), dm.groupValues[3].toInt())
+                        val off = dt.dayOfWeek.value - DayOfWeek.MONDAY.value
+                        rowMonday = dt.minusDays(off.toLong())
+                        break
                     }
                 }
+                rows += WeekRow(rawLabel, weekNo, rowMonday)
             }
+        }
+        if (rows.isEmpty()) return Triple("", 0, semLabel)
+        val maxWeekNo = rows.maxOf { it.weekNo }
+        val hasZeroRow = rows.any { it.weekNo == 0 }
+        // 北邮强智教学周历表格首列为无“周”字的 1-based 行号（1=第0周预备周，2=第1周）
+        val isBareOneBasedWithWeek0 = !hasZeroRow && rows.firstOrNull()?.let { it.weekNo == 1 && !it.rawLabel.contains("周") } == true
+        val startMonday: String
+        val totalWeeks: Int
+        if (isBareOneBasedWithWeek0) {
+            val mon = rows.firstOrNull { it.weekNo == 2 && it.monday != null }?.monday
+                ?: rows.firstOrNull { it.monday != null }?.monday?.plusWeeks(1)
+            startMonday = mon?.toString().orEmpty()
+            totalWeeks = (maxWeekNo - 1).coerceAtLeast(1)
+        } else {
+            startMonday = rows.firstOrNull { it.weekNo >= 1 && it.monday != null }?.monday?.toString().orEmpty()
+            totalWeeks = maxWeekNo
         }
         return Triple(startMonday, totalWeeks, semLabel)
     }

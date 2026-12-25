@@ -239,6 +239,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     private val _showProjectEditor = MutableStateFlow(false)
     val showProjectEditor: StateFlow<Boolean> = _showProjectEditor.asStateFlow()
 
+    private val _showWidgetPinSheet = MutableStateFlow(false)
+    val showWidgetPinSheet: StateFlow<Boolean> = _showWidgetPinSheet.asStateFlow()
+
     private val _confirmDialog = MutableStateFlow<ConfirmDialogState?>(null)
     val confirmDialog: StateFlow<ConfirmDialogState?> = _confirmDialog.asStateFlow()
 
@@ -502,6 +505,8 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openSettings() { _showSettings.value = true }
     fun closeSettings() { _showSettings.value = false }
+    fun openWidgetPinSheet() { _showWidgetPinSheet.value = true }
+    fun closeWidgetPinSheet() { _showWidgetPinSheet.value = false }
     fun openScanOverlay() { _scanStatus.value = null; _showScanOverlay.value = true }
     fun closeScanOverlay() { _showScanOverlay.value = false }
 
@@ -513,6 +518,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         if (_weijian.value.showSubmit) { closeWeijianSubmit(); return true }
         if (_weijian.value.detailItem != null) { closeWeijianDetail(); return true }
         if (_weijian.value.randomItem != null) { dismissWeijianRandom(); return true }
+        if (_showWidgetPinSheet.value) { _showWidgetPinSheet.value = false; return true }
         if (_showTodoEditor.value) { _showTodoEditor.value = false; return true }
         if (_showProjectEditor.value) { _showProjectEditor.value = false; return true }
         if (_showScanOverlay.value) { _showScanOverlay.value = false; return true }

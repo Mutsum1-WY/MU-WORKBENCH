@@ -82,6 +82,7 @@
                 <action android:name="com.mu.workbench.widget.ACTION_REFRESH" />
                 <action android:name="com.mu.workbench.widget.ACTION_CYCLE_STYLE" />
                 <action android:name="com.mu.workbench.widget.ACTION_SET_FILTER" />
+                <action android:name="com.mu.workbench.widget.ACTION_PIN_SUCCESS" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

@@ -13,13 +13,65 @@ class WorkbenchRepository(private val ctx: Context) {
 
     fun hasSavedState(): Boolean = file.exists()
 
+    companion object {
+        private const val MIGRATION_PREFS = "mu_migrations"
+        private const val KEY_JW_WEEK0_FIX_V2391 = "jw_week0_fix_v2391"
+
+        internal fun migrateJwWeek0State(state: WorkbenchState): Pair<WorkbenchState, Boolean> {
+            val tt = state.timetable
+            val fixedStartMonday = if (tt.startMonday == "2026-08-24") "2026-08-31" else tt.startMonday
+            val fixedTotalWeeks = if (tt.totalWeeks == 23 && tt.startMonday == "2026-08-24") 22 else tt.totalWeeks
+            val fixedData = tt.data?.let { d ->
+                val dStart = if (d.startMonday == "2026-08-24") "2026-08-31" else d.startMonday
+                val dWeeks = if (d.totalWeeks == 23 && d.startMonday == "2026-08-24") 22 else d.totalWeeks
+                if (dStart != d.startMonday || dWeeks != d.totalWeeks) {
+                    d.copy(startMonday = dStart, totalWeeks = dWeeks)
+                } else d
+            }
+            val shouldRecalibrate =
+                tt.data?.source?.contains("jwgl.bupt.edu.cn") == true &&
+                    tt.user.isNotBlank() &&
+                    tt.pwd.isNotBlank() &&
+                    tt.lastOk > 0L
+            val nextLastOk = if (shouldRecalibrate) 0L else tt.lastOk
+            val changed =
+                fixedStartMonday != tt.startMonday ||
+                    fixedTotalWeeks != tt.totalWeeks ||
+                    fixedData != tt.data ||
+                    nextLastOk != tt.lastOk
+            if (!changed) return state to false
+            return state.copy(
+                timetable = tt.copy(
+                    startMonday = fixedStartMonday,
+                    totalWeeks = fixedTotalWeeks,
+                    data = fixedData,
+                    lastOk = nextLastOk
+                )
+            ) to true
+        }
+    }
+
     fun load(): WorkbenchState {
         if (!file.exists()) return defaultState()
-        return try {
+        val loaded = try {
             val txt = file.readText(Charsets.UTF_8)
             fromJson(JSONObject(txt))
         } catch (_: Throwable) {
-            defaultState()
+            return defaultState()
+        }
+        return try {
+            val migPrefs = ctx.getSharedPreferences(MIGRATION_PREFS, Context.MODE_PRIVATE)
+            if (!migPrefs.getBoolean(KEY_JW_WEEK0_FIX_V2391, false)) {
+                val (migrated, changed) = migrateJwWeek0State(loaded)
+                migPrefs.edit().putBoolean(KEY_JW_WEEK0_FIX_V2391, true).apply()
+                if (changed) {
+                    save(migrated)
+                    return migrated
+                }
+            }
+            loaded
+        } catch (_: Throwable) {
+            loaded
         }
     }
 

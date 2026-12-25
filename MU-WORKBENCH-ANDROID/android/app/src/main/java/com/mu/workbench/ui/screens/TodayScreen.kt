@@ -234,11 +234,13 @@ fun TodayScreen(vm: WorkbenchViewModel) {
 
         // 今日课程卡
         item(key = "kb_header") {
-            val kbBadge = if (wkStatus.inRange) {
-                val wdLabel = ScheduleEngine.WD_NAMES.getOrElse(weekdayNum - 1) { "" }
-                "第 ${wkStatus.week} 周 · $wdLabel · ${if (todayClasses.isEmpty()) "无课" else "${todayClasses.size} 门"}"
-            } else {
-                "学期外"
+            val kbBadge = when {
+                wkStatus.inRange -> {
+                    val wdLabel = ScheduleEngine.WD_NAMES.getOrElse(weekdayNum - 1) { "" }
+                    "第 ${wkStatus.week} 周 · $wdLabel · ${if (todayClasses.isEmpty()) "无课" else "${todayClasses.size} 门"}"
+                }
+                wkStatus.daysBeforeStart in 1..7 -> "第 0 周 · 距开课 ${wkStatus.daysBeforeStart} 天"
+                else -> "学期外"
             }
             MuSectionHeader("今日课程", kbBadge)
         }
@@ -246,7 +248,12 @@ fun TodayScreen(vm: WorkbenchViewModel) {
         if (!wkStatus.inRange) {
             item(key = "kb_out") {
                 MuCard(backgroundColor = mu.surface2, padding = 10.dp, showCornerAccent = false) {
-                    Text("课表不在本学期", fontWeight = FontWeight.Black, fontSize = 14.sp, color = mu.ink)
+                    Text(
+                        if (wkStatus.daysBeforeStart in 1..7) "当前为第 0 周（预备周）" else "课表不在本学期",
+                        fontWeight = FontWeight.Black,
+                        fontSize = 14.sp,
+                        color = mu.ink
+                    )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "当前快照为「${tt.semesterLabel.ifEmpty { tt.semester }}」（${tt.fetched} 抓取），" +

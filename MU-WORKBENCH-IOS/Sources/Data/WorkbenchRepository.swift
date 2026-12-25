@@ -15,10 +15,42 @@ final class WorkbenchRepository {
         FileManager.default.fileExists(atPath: fileURL.path)
     }
 
+    private static let jwWeek0MigrationKey = "mu_jw_week0_fix_v2391"
+
     func load() -> WorkbenchState {
         guard let data = try? Data(contentsOf: fileURL),
-              let state = try? JSONDecoder().decode(WorkbenchState.self, from: data) else {
+              var state = try? JSONDecoder().decode(WorkbenchState.self, from: data) else {
             return defaultState()
+        }
+        let defaults = UserDefaults.standard
+        if !defaults.bool(forKey: Self.jwWeek0MigrationKey) {
+            var changed = false
+            if state.timetable.startMonday == "2026-08-24" {
+                state.timetable.startMonday = "2026-08-31"
+                if state.timetable.totalWeeks == 23 {
+                    state.timetable.totalWeeks = 22
+                }
+                changed = true
+            }
+            if var td = state.timetable.data, td.startMonday == "2026-08-24" {
+                td.startMonday = "2026-08-31"
+                if td.totalWeeks == 23 {
+                    td.totalWeeks = 22
+                }
+                state.timetable.data = td
+                changed = true
+            }
+            if state.timetable.data?.source.contains("jwgl.bupt.edu.cn") == true,
+               !state.timetable.user.isEmpty,
+               !state.timetable.pwd.isEmpty,
+               state.timetable.lastOk > 0 {
+                state.timetable.lastOk = 0
+                changed = true
+            }
+            defaults.set(true, forKey: Self.jwWeek0MigrationKey)
+            if changed {
+                save(state)
+            }
         }
         return state
     }

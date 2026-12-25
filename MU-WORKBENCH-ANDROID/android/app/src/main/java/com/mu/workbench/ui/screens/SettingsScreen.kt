@@ -31,15 +31,18 @@ import com.mu.workbench.alarm.NotificationHelper
 import com.mu.workbench.data.AccentStyle
 import com.mu.workbench.data.ThemeStyle
 import com.mu.workbench.domain.AppUpdater
+import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.ui.WorkbenchViewModel
 import com.mu.workbench.ui.components.MuCard
 import com.mu.workbench.ui.components.MuChip
 import com.mu.workbench.ui.components.MuSectionHeader
 import com.mu.workbench.ui.components.MuSegmentedRow
+import com.mu.workbench.ui.components.WidgetPinListSection
 import com.mu.workbench.ui.theme.LocalMuColors
 import com.mu.workbench.ui.theme.muTactileClickable
 import com.mu.workbench.ui.theme.muThemeFontSpec
 import org.json.JSONObject
+import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -189,6 +192,15 @@ fun SettingsScreen(
                 }
             }
 
+            // 桌面小组件
+            item {
+                MuSectionHeader("桌面小组件", "3 款可添加到桌面")
+                Spacer(Modifier.height(4.dp))
+                MuCard(padding = 11.dp) {
+                    WidgetPinListSection(onToast = { vm.toast(it) })
+                }
+            }
+
             // 提醒与番茄钟
             item {
                 MuSectionHeader("提醒与专注")
@@ -282,6 +294,12 @@ fun SettingsScreen(
             // 教务课表账号
             item {
                 val activeTt = vm.activeTimetable()
+                val wkStatus = ScheduleEngine.weekStatus(activeTt, LocalDate.now())
+                val wkLabel = when {
+                    wkStatus.inRange -> "当前第 ${wkStatus.week}/${wkStatus.totalWeeks} 周"
+                    wkStatus.daysBeforeStart in 1..7 -> "当前第 0 周（预备周）"
+                    else -> "非教学周"
+                }
                 MuSectionHeader("教务系统 · 在线课表")
                 Spacer(Modifier.height(4.dp))
                 MuCard(padding = 11.dp) {
@@ -297,7 +315,7 @@ fun SettingsScreen(
                             )
                         }
                         Text(
-                            text = "当前课表：${activeTt.semesterLabel.ifEmpty { activeTt.semester }} · ${activeTt.courses.size} 门课 · ${activeTt.source.ifEmpty { "内置快照" }}",
+                            text = "当前课表：${activeTt.semesterLabel.ifEmpty { activeTt.semester }} · $wkLabel · ${activeTt.courses.size} 门课 · ${activeTt.source.ifEmpty { "内置快照" }}",
                             fontSize = 11.5.sp,
                             color = mu.accentInk,
                             fontWeight = FontWeight.Bold
@@ -305,7 +323,7 @@ fun SettingsScreen(
                         OutlinedTextField(jwUser, { jwUser = it }, label = { Text("教务账号") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         OutlinedTextField(jwPwd, { jwPwd = it }, label = { Text("教务密码") }, visualTransformation = PasswordVisualTransformation(), singleLine = true, modifier = Modifier.fillMaxWidth())
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedTextField(jwStart, { jwStart = it }, label = { Text("第1周周一 (兜底)") }, singleLine = true, modifier = Modifier.weight(1.4f))
+                            OutlinedTextField(jwStart, { jwStart = it }, label = { Text("第1周周一（不含第0周）") }, singleLine = true, modifier = Modifier.weight(1.4f))
                             OutlinedTextField(
                                 jwWeeks,
                                 { jwWeeks = it.filter { ch -> ch.isDigit() } },

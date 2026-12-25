@@ -302,6 +302,19 @@ class TodoWidgetProvider : AppWidgetProvider() {
         super.onReceive(context, intent)
         when (intent.action) {
             ACTION_REFRESH -> requestUpdate(context)
+            WidgetPinHelper.ACTION_PIN_SUCCESS -> {
+                val label = intent.getStringExtra(WidgetPinHelper.EXTRA_PIN_LABEL)
+                    ?.takeIf { it.isNotBlank() } ?: "桌面小组件"
+                requestUpdate(context)
+                try {
+                    android.widget.Toast.makeText(
+                        context,
+                        "已将「$label」添加到桌面",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                } catch (_: Throwable) {
+                }
+            }
             ACTION_CYCLE_STYLE -> {
                 val wid = intent.getIntExtra(EXTRA_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
                 if (wid != AppWidgetManager.INVALID_APPWIDGET_ID) {
