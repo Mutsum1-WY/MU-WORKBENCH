@@ -21,8 +21,6 @@ import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.TextStyle
-import java.util.Locale
 
 class TodoWidgetProvider : AppWidgetProvider() {
 
@@ -73,7 +71,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
                 if (state.ucloud.on || filterMode == "ucloud") it else 0
             }
             val pct = if (todayTodos.isEmpty()) 100 else ((todayDone * 100f) / todayTodos.size).toInt().coerceIn(0, 100)
-            val wk = today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+            val wk = ScheduleEngine.weekdayName(today)
 
             val tt = state.timetable.data ?: AssetsLoader.loadBuiltinTimetable(context)
             val wkStatus = ScheduleEngine.weekStatus(tt, today)

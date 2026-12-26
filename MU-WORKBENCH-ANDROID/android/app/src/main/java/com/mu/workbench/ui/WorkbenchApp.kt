@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mu.workbench.data.ThemeStyle
 import com.mu.workbench.domain.AppUpdater
+import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
 import com.mu.workbench.ui.components.MuPageBackground
 import com.mu.workbench.ui.components.MuTabTransition
@@ -69,8 +70,6 @@ import com.mu.workbench.ui.theme.MuMotion
 import com.mu.workbench.ui.theme.MuWorkbenchTheme
 import com.mu.workbench.ui.theme.muPressTransform
 import com.mu.workbench.ui.theme.muTactileClickable
-import java.time.format.TextStyle
-import java.util.Locale
 
 @Composable
 fun WorkbenchApp(
@@ -174,7 +173,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
     val unreadNews = remember(state.portal.notices, state.portal.lectures) {
         state.portal.notices.count { it.isNew } + state.portal.lectures.count { it.isNew }
     }
-    val weekStr = today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+    val weekStr = ScheduleEngine.weekdayName(today)
 
     val chapterPair = when {
         showSettings -> "08" to "08 SYSTEM"

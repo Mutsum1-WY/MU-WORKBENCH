@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddToHomeScreen
+import androidx.compose.material.icons.automirrored.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
@@ -124,7 +124,7 @@ fun WidgetPinListSection(
                     modifier = Modifier.heightIn(min = 34.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AddToHomeScreen,
+                        imageVector = Icons.AutoMirrored.Rounded.AddToHomeScreen,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp)
                     )

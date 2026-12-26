@@ -15,6 +15,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.DayOfWeek
 import java.time.LocalDate
 
 class WidgetPinAndWeekOffsetTest {
@@ -193,5 +194,31 @@ class WidgetPinAndWeekOffsetTest {
         val ws17 = ScheduleEngine.weekStatus(tt, LocalDate.of(2026, 12, 25))
         assertEquals(17, ws17.week)
         assertTrue(ws17.inRange)
+    }
+
+    @Test
+    fun weekdayDisplayHelpers_neverProduceStarAndMatchCalendarGrid() {
+        assertEquals(
+            listOf("日", "一", "二", "三", "四", "五", "六"),
+            ScheduleEngine.WD_SHORT_CHARS_SUN_FIRST
+        )
+        ScheduleEngine.WD_SHORT_CHARS_SUN_FIRST.forEach { ch ->
+            assertFalse("星期表头不应出现「星」: $ch", ch.contains("星"))
+        }
+
+        val expected = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+        assertEquals(expected, ScheduleEngine.WD_NAMES)
+        DayOfWeek.entries.forEachIndexed { idx, dow ->
+            val name = ScheduleEngine.weekdayName(dow)
+            assertEquals(expected[idx], name)
+            assertEquals(expected[idx], ScheduleEngine.weekdayName(dow.value))
+            assertFalse("星期名不应出现「星」: $name", name.contains("星"))
+        }
+        assertEquals("周六", ScheduleEngine.weekdayName(LocalDate.of(2026, 12, 26)))
+
+        assertEquals(0, ScheduleEngine.sundayFirstOffset(LocalDate.of(2026, 11, 1))) // Sunday
+        assertEquals(1, ScheduleEngine.sundayFirstOffset(LocalDate.of(2026, 8, 31))) // Monday
+        assertEquals(2, ScheduleEngine.sundayFirstOffset(LocalDate.of(2026, 12, 1))) // Tuesday
+        assertEquals(6, ScheduleEngine.sundayFirstOffset(LocalDate.of(2026, 8, 1)))  // Saturday
     }
 }

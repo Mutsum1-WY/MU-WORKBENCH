@@ -18,8 +18,6 @@ import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.TextStyle
-import java.util.Locale
 
 class CompactWidgetProvider : AppWidgetProvider() {
 
@@ -53,7 +51,7 @@ class CompactWidgetProvider : AppWidgetProvider() {
             val doneCount = todayTodos.size - pendingTodos.size
             val ucPending = if (state.ucloud.on) state.ucloud.items.filter { it.id !in state.ucloud.done } else emptyList()
             val pct = if (todayTodos.isEmpty()) 100 else ((doneCount * 100f) / todayTodos.size).toInt().coerceIn(0, 100)
-            val wk = today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+            val wk = ScheduleEngine.weekdayName(today)
 
             val tt = state.timetable.data ?: AssetsLoader.loadBuiltinTimetable(context)
             val wkStatus = ScheduleEngine.weekStatus(tt, today)

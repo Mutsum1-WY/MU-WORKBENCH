@@ -17,8 +17,6 @@ import com.mu.workbench.data.WorkbenchRepository
 import com.mu.workbench.domain.ScheduleEngine
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.TextStyle
-import java.util.Locale
 
 class ScheduleWidgetProvider : AppWidgetProvider() {
 
@@ -69,7 +67,7 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 ScheduleEngine.classesForDay(tt, tmStatus.week, tomorrow.dayOfWeek.value, LocalTime.MIDNIGHT)
             } else emptyList()
 
-            val wk = today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+            val wk = ScheduleEngine.weekdayName(today)
             val weekTag = if (wkStatus.inRange) "第 ${wkStatus.week} 周" else "非教学周"
             val overrideTag = if (WidgetThemeHelper.getStyleOverride(context, appWidgetId + STYLE_PREF_OFFSET) == "auto") "" else " · ${palette.styleLabel}"
 

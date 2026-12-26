@@ -81,12 +81,9 @@ import com.mu.workbench.ui.theme.MuMotion
 import com.mu.workbench.ui.theme.muPressTransform
 import com.mu.workbench.ui.theme.muTactileClickable
 import kotlinx.coroutines.launch
-import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
-import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
-import java.util.Locale
 
 @Composable
 fun TodayScreen(vm: WorkbenchViewModel) {
@@ -195,7 +192,7 @@ fun TodayScreen(vm: WorkbenchViewModel) {
     }
 
     val pomoCount = if (state.todayPomoDate == todayKey) state.todayPomos else 0
-    val weekStr = today.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+    val weekStr = ScheduleEngine.weekdayName(today)
     val dayStatusSuffix = when {
         todayHoliday?.off == true -> " · ${todayHoliday.name.ifEmpty { "放假" }}"
         todayHoliday?.off == false -> " · 调休上班"
@@ -496,7 +493,7 @@ fun TodayScreen(vm: WorkbenchViewModel) {
 
                         for (d in 1..7) {
                             val dayCls = ScheduleEngine.classesForDay(tt, inspectWeek, d, nowTime)
-                            val dn = DayOfWeek.of(d).getDisplayName(TextStyle.SHORT, Locale.CHINA)
+                            val dn = ScheduleEngine.weekdayName(d)
                             val isTodayDay = inspectWeek == curWeek && d == weekdayNum
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),

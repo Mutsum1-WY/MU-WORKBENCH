@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mu.workbench.data.ThemeStyle
 import com.mu.workbench.data.TodoType
+import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
 import com.mu.workbench.ui.WorkbenchViewModel
 import com.mu.workbench.ui.components.MuCard
@@ -94,7 +95,7 @@ fun CalendarScreen(vm: WorkbenchViewModel) {
     }
 
     val firstDayOfMonth = currentYm.atDay(1)
-    val firstColOffset = firstDayOfMonth.dayOfWeek.value % 7 // Sun=0..Sat=6
+    val firstColOffset = ScheduleEngine.sundayFirstOffset(firstDayOfMonth)
     val daysInMonth = currentYm.lengthOfMonth()
     val totalCells = ((firstColOffset + daysInMonth + 6) / 7) * 7
 
@@ -174,7 +175,7 @@ fun CalendarScreen(vm: WorkbenchViewModel) {
                 }
 
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    listOf("日", "一", "二", "三", "四", "五", "六").forEach { w ->
+                    ScheduleEngine.WD_SHORT_CHARS_SUN_FIRST.forEach { w ->
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                             Text(w, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = mu.ink3)
                         }
@@ -289,7 +290,7 @@ fun CalendarScreen(vm: WorkbenchViewModel) {
             MuCard(padding = 10.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(selectedKey, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = mu.ink)
+                        Text("$selectedKey · ${ScheduleEngine.weekdayName(selectedDate)}", fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, color = mu.ink)
                         val info = selectedHoliday?.let {
                             (if (it.off) "放假" else "调休上班") + if (it.name.isNotEmpty()) " · ${it.name}" else ""
                         } ?: if (TodoEngine.isWorkday(selectedDate, state, vm.builtinHolidays)) "按工作日算" else "周末休息日"

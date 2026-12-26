@@ -29,15 +29,12 @@ import com.mu.workbench.data.SubStep
 import com.mu.workbench.data.TodoItem
 import com.mu.workbench.data.TodoPriority
 import com.mu.workbench.data.TodoType
+import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
 import com.mu.workbench.ui.theme.LocalMuColors
 import java.time.DayOfWeek
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
-import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,40 +88,32 @@ fun TodoEditorSheet(
     val activePickerTarget = datePickerTarget
     if (activePickerTarget != null) {
         val seedDate = if (activePickerTarget == "end") endDate.ifEmpty { date } else date
-        val initMillis = remember(activePickerTarget, seedDate) {
-            val ld = TodoEngine.parseDate(seedDate) ?: today
-            ld.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
-        }
-        val pickerState = rememberDatePickerState(initialSelectedDateMillis = initMillis)
-        DatePickerDialog(
-            onDismissRequest = { datePickerTarget = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    pickerState.selectedDateMillis?.let { ms ->
-                        val ld = Instant.ofEpochMilli(ms).atZone(ZoneOffset.UTC).toLocalDate()
-                        val picked = TodoEngine.formatDate(ld)
-                        if (activePickerTarget == "start") {
-                            date = picked
-                            if (type == TodoType.SPAN) {
-                                val curEnd = TodoEngine.parseDate(endDate)
-                                if (curEnd == null || curEnd.isBefore(ld)) {
-                                    endDate = picked
-                                }
-                            }
-                        } else {
-                            val startLd = TodoEngine.parseDate(date) ?: today
-                            endDate = if (ld.isBefore(startLd)) TodoEngine.formatDate(startLd) else picked
+        MuDatePickerDialog(
+            title = when {
+                activePickerTarget == "end" -> "选择截止日期"
+                type == TodoType.SPAN -> "选择开始日期"
+                else -> "选择日期"
+            },
+            initialDate = TodoEngine.parseDate(seedDate) ?: today,
+            minDate = if (activePickerTarget == "end") TodoEngine.parseDate(date) else null,
+            onDismiss = { datePickerTarget = null },
+            onConfirm = { ld ->
+                val picked = TodoEngine.formatDate(ld)
+                if (activePickerTarget == "start") {
+                    date = picked
+                    if (type == TodoType.SPAN) {
+                        val curEnd = TodoEngine.parseDate(endDate)
+                        if (curEnd == null || curEnd.isBefore(ld)) {
+                            endDate = picked
                         }
                     }
-                    datePickerTarget = null
-                }) { Text("确定", fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = {
-                TextButton(onClick = { datePickerTarget = null }) { Text("取消") }
+                } else {
+                    val startLd = TodoEngine.parseDate(date) ?: today
+                    endDate = if (ld.isBefore(startLd)) TodoEngine.formatDate(startLd) else picked
+                }
+                datePickerTarget = null
             }
-        ) {
-            DatePicker(state = pickerState)
-        }
+        )
     }
 
     if (showTimePicker) {
@@ -313,7 +302,7 @@ fun TodoEditorSheet(
                         val dateLabel = remember(date) {
                             val ld = TodoEngine.parseDate(date)
                             if (ld != null) {
-                                val wk = ld.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+                                val wk = ScheduleEngine.weekdayName(ld)
                                 "$date · $wk"
                             } else "未安排日期（放入收集箱）"
                         }
@@ -368,7 +357,7 @@ fun TodoEditorSheet(
                             val s = TodoEngine.parseDate(date) ?: today
                             val rawE = TodoEngine.parseDate(endDate) ?: s
                             val e = if (rawE.isBefore(s)) s else rawE
-                            val wk = e.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.CHINA)
+                            val wk = ScheduleEngine.weekdayName(e)
                             val totalDays = java.time.temporal.ChronoUnit.DAYS.between(s, e) + 1L
                             "${TodoEngine.formatDate(e)} · $wk · 共 $totalDays 天"
                         }

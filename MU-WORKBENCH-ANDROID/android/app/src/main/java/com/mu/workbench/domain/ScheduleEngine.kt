@@ -2,6 +2,7 @@ package com.mu.workbench.domain
 
 import com.mu.workbench.data.CourseScheduleItem
 import com.mu.workbench.data.TimetableData
+import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -38,6 +39,12 @@ object ScheduleEngine {
     )
 
     val WD_NAMES = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+    val WD_SHORT_CHARS_SUN_FIRST = listOf("日", "一", "二", "三", "四", "五", "六")
+
+    fun weekdayName(dow: DayOfWeek): String = WD_NAMES[dow.value - 1]
+    fun weekdayName(date: LocalDate): String = weekdayName(date.dayOfWeek)
+    fun weekdayName(isoDay: Int): String = WD_NAMES.getOrElse(isoDay - 1) { "" }
+    fun sundayFirstOffset(firstDayOfMonth: LocalDate): Int = firstDayOfMonth.dayOfWeek.value % 7
 
     fun weekStatus(data: TimetableData, today: LocalDate = LocalDate.now()): WeekStatus {
         val total = data.totalWeeks.coerceAtLeast(1)
