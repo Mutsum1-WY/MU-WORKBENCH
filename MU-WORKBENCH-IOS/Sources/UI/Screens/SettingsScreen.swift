@@ -12,6 +12,7 @@ struct SettingsScreen: View {
     @State private var importText: String = ""
     @State private var showImportAlert: Bool = false
     @State private var showIcsExport: Bool = false
+    @State private var showIgnoredUcloud: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -95,6 +96,13 @@ struct SettingsScreen: View {
                         Text(vm.state.ucloud.lastError)
                             .font(.caption)
                             .foregroundColor(.red)
+                    }
+
+                    let ignoredUcCount = vm.state.ucloud.items.filter { vm.state.ucloud.ignored.contains($0.id) }.count
+                    Button {
+                        showIgnoredUcloud = true
+                    } label: {
+                        Label("忽略的作业（\(ignoredUcCount)）", systemImage: "eye.slash")
                     }
                 }
 
@@ -182,6 +190,9 @@ struct SettingsScreen: View {
             }
             .sheet(isPresented: $showIcsExport) {
                 IcsExportSheet(vm: vm)
+            }
+            .sheet(isPresented: $showIgnoredUcloud) {
+                IgnoredUcloudSheet(vm: vm)
             }
             .alert("恢复 JSON 备份", isPresented: $showImportAlert) {
                 TextField("粘贴备份 JSON", text: $importText)

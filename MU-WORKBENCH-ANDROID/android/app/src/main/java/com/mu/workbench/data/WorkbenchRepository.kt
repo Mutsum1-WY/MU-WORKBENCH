@@ -99,7 +99,7 @@ class WorkbenchRepository(private val ctx: Context) {
         try {
             val ucUid = s.ucloud.userInfoId.ifEmpty { s.ucloud.userId }
             val ucSeenArr = JSONArray().apply {
-                (s.ucloud.seen + s.ucloud.items.map { it.id }).filter { it.isNotEmpty() }.distinct().forEach { put(it) }
+                (s.ucloud.seen + s.ucloud.ignored + s.ucloud.items.map { it.id }).filter { it.isNotEmpty() }.distinct().forEach { put(it) }
             }
             val ptNoticeArr = JSONArray().apply {
                 (s.portal.seen + s.portal.notices.map { it.id }).filter { it.isNotEmpty() }.distinct().forEach { put(it) }
@@ -341,6 +341,14 @@ class WorkbenchRepository(private val ctx: Context) {
                 if (obj.optBoolean(k, false)) ucDone += k
             }
         }
+        val ucIgnored = mutableSetOf<String>()
+        ucObj.optJSONObject("ignored")?.let { obj ->
+            val ks = obj.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                if (obj.optBoolean(k, false)) ucIgnored += k
+            }
+        }
         val ucSeen = mutableSetOf<String>()
         ucObj.optJSONObject("seen")?.let { obj ->
             val ks = obj.keys()
@@ -395,7 +403,8 @@ class WorkbenchRepository(private val ctx: Context) {
             courseMap = ucCourseMap,
             details = ucDetails,
             items = ucItems,
-            done = ucDone
+            done = ucDone,
+            ignored = ucIgnored
         )
 
         val ptObj = o.optJSONObject("portal") ?: JSONObject()
@@ -947,6 +956,7 @@ class WorkbenchRepository(private val ctx: Context) {
             put("seenInit", s.ucloud.seenInit)
             put("seen", JSONObject().apply { s.ucloud.seen.forEach { put(it, true) } })
             put("done", JSONObject().apply { s.ucloud.done.forEach { put(it, true) } })
+            put("ignored", JSONObject().apply { s.ucloud.ignored.forEach { put(it, true) } })
             put("courseMap", JSONObject().apply { s.ucloud.courseMap.forEach { (k, v) -> put(k, v) } })
             put("details", JSONObject().apply {
                 s.ucloud.details.forEach { (k, d) ->
@@ -1216,6 +1226,7 @@ class WorkbenchRepository(private val ctx: Context) {
             put("todayPomos", s.todayPomos)
             put("todayPomoDate", s.todayPomoDate)
             put("ucloudDone", JSONArray(s.ucloud.done.toList()))
+            put("ucloudIgnored", JSONArray(s.ucloud.ignored.toList()))
             put("bonus", full.optJSONObject("bonus") ?: JSONObject())
             put("zz", full.optJSONObject("zz") ?: JSONObject())
             put("settings", JSONObject().apply {
@@ -1237,6 +1248,10 @@ class WorkbenchRepository(private val ctx: Context) {
             remoteObj.optJSONArray("ucloudDone")?.let { arr ->
                 for (i in 0 until arr.length()) remoteUcDone += arr.optString(i)
             }
+            val remoteUcIgnored = mutableSetOf<String>()
+            remoteObj.optJSONArray("ucloudIgnored")?.let { arr ->
+                for (i in 0 until arr.length()) remoteUcIgnored += arr.optString(i)
+            }
             return local.copy(
                 todos = remoteState.todos,
                 deletedTodoIds = remoteState.deletedTodoIds,
@@ -1244,7 +1259,10 @@ class WorkbenchRepository(private val ctx: Context) {
                 holidayManual = remoteState.holidayManual,
                 todayPomos = remoteState.todayPomos,
                 todayPomoDate = remoteState.todayPomoDate,
-                ucloud = local.ucloud.copy(done = remoteUcDone.ifEmpty { local.ucloud.done }),
+                ucloud = local.ucloud.copy(
+                    done = remoteUcDone.ifEmpty { local.ucloud.done },
+                    ignored = remoteUcIgnored
+                ),
                 bonus = remoteState.bonus,
                 zz = remoteState.zz,
                 settings = local.settings.copy(
@@ -1296,6 +1314,10 @@ class WorkbenchRepository(private val ctx: Context) {
         remoteObj.optJSONArray("ucloudDone")?.let { arr ->
             for (i in 0 until arr.length()) remoteUcDone += arr.optString(i)
         }
+        val remoteUcIgnored = mutableSetOf<String>()
+        remoteObj.optJSONArray("ucloudIgnored")?.let { arr ->
+            for (i in 0 until arr.length()) remoteUcIgnored += arr.optString(i)
+        }
         val mergedPomos = when {
             remoteState.todayPomoDate > local.todayPomoDate -> remoteState.todayPomos to remoteState.todayPomoDate
             remoteState.todayPomoDate == local.todayPomoDate -> maxOf(local.todayPomos, remoteState.todayPomos) to local.todayPomoDate
@@ -1309,7 +1331,10 @@ class WorkbenchRepository(private val ctx: Context) {
             holidayManual = mergedHolidays,
             todayPomos = mergedPomos.first,
             todayPomoDate = mergedPomos.second,
-            ucloud = local.ucloud.copy(done = local.ucloud.done + remoteUcDone),
+            ucloud = local.ucloud.copy(
+                done = local.ucloud.done + remoteUcDone,
+                ignored = local.ucloud.ignored + remoteUcIgnored
+            ),
             settings = local.settings.copy(customTags = mergedTags)
         )
     }

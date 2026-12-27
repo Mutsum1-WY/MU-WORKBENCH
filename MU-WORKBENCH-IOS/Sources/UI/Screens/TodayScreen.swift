@@ -3,6 +3,8 @@ import SwiftUI
 struct TodayScreen: View {
     @ObservedObject var vm: WorkbenchViewModel
     @Environment(\.muColors) private var mu
+    @State private var showIgnoredUcloud: Bool = false
+    @State private var pendingIgnoreItem: UcloudTodoItem? = nil
 
     var body: some View {
         let todayKey = TodoEngine.todayKey()
@@ -14,7 +16,10 @@ struct TodayScreen: View {
         let ws = ScheduleEngine.weekStatus(td)
         let wsLabel = ws.daysBeforeStart > 0 ? "距开学 \(ws.daysBeforeStart) 天" : (ws.inRange ? "第 \(ws.week)/\(ws.totalWeeks) 周" : "假期中")
         let todayClasses = ScheduleEngine.classesForDay(td, week: ws.week, weekday: TodoEngine.isoWeekday(vm.clockNow), now: vm.clockNow)
-        let ucUndone = vm.state.ucloud.items.filter { !vm.state.ucloud.done.contains($0.id) }
+        let ignoredUcCount = vm.state.ucloud.items.filter { vm.state.ucloud.ignored.contains($0.id) }.count
+        let ucUndone = vm.state.ucloud.items.filter {
+            !vm.state.ucloud.ignored.contains($0.id) && !vm.state.ucloud.done.contains($0.id)
+        }
 
         ScrollView {
             VStack(spacing: 12) {
@@ -85,9 +90,16 @@ struct TodayScreen: View {
 
                 // Ucloud Undone
                 if vm.state.ucloud.on {
-                    HStack {
+                    HStack(spacing: 8) {
                         MuSectionHeader(title: "云邮待办", badge: "\(ucUndone.count) 项")
                         Spacer()
+                        if ignoredUcCount > 0 || !vm.state.ucloud.id.isEmpty {
+                            MuTactileButton(action: { showIgnoredUcloud = true }) {
+                                Text(ignoredUcCount > 0 ? "忽略的作业(\(ignoredUcCount))" : "忽略的作业")
+                                    .font(.system(size: 11.5, weight: .semibold))
+                                    .foregroundColor(ignoredUcCount > 0 ? mu.accent : mu.ink3)
+                            }
+                        }
                         MuTactileButton(action: { Task { await vm.syncUcloud() } }) {
                             HStack(spacing: 4) {
                                 if vm.ucBusy { ProgressView().scaleEffect(0.7) }
@@ -101,9 +113,17 @@ struct TodayScreen: View {
 
                     if ucUndone.isEmpty {
                         MuCard {
-                            Text(vm.state.ucloud.id.isEmpty ? "前往右上角设置绑定云邮账号，自动同步课程作业与测验" : "云邮暂无未完成作业")
+                            if ignoredUcCount > 0 {
+                                Button("当前云邮待办均已忽略（\(ignoredUcCount) 项），点此查看或复原") {
+                                    showIgnoredUcloud = true
+                                }
                                 .font(.system(size: 13))
-                                .foregroundColor(mu.ink2)
+                                .foregroundColor(mu.accent)
+                            } else {
+                                Text(vm.state.ucloud.id.isEmpty ? "前往右上角设置绑定云邮账号，自动同步课程作业与测验" : "云邮暂无未完成作业")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(mu.ink2)
+                            }
                         }
                     } else {
                         ForEach(ucUndone) { item in
@@ -152,6 +172,28 @@ struct TodayScreen: View {
         }
         .sheet(item: $vm.selectedUcTodo) { item in
             ucloudDetailSheet(item)
+        }
+        .sheet(isPresented: $showIgnoredUcloud) {
+            IgnoredUcloudSheet(vm: vm)
+        }
+        .alert(
+            "忽略该云邮作业？",
+            isPresented: Binding(
+                get: { pendingIgnoreItem != nil },
+                set: { if !$0 { pendingIgnoreItem = nil } }
+            ),
+            presenting: pendingIgnoreItem
+        ) { target in
+            Button("取消", role: .cancel) { pendingIgnoreItem = nil }
+            Button("确认忽略", role: .destructive) {
+                vm.ignoreUcloudTodo(target.id)
+                if vm.selectedUcTodo?.id == target.id {
+                    vm.selectedUcTodo = nil
+                }
+                pendingIgnoreItem = nil
+            }
+        } message: { target in
+            Text("确定忽略「\(target.title)」吗？\n忽略后将不再在首页和导出日历中显示，可随时在「忽略的作业」中复原。")
         }
     }
 
@@ -420,6 +462,13 @@ struct TodayScreen: View {
                     }
                 }
                 Spacer()
+                MuTactileButton(action: { pendingIgnoreItem = item }) {
+                    Text("忽略")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundColor(mu.danger)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                }
                 MuTactileButton(action: { Task { await vm.loadUcloudDetail(for: item) } }) {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .bold))
@@ -464,6 +513,11 @@ struct TodayScreen: View {
             .navigationTitle("云邮任务详情")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("忽略", role: .destructive) {
+                        pendingIgnoreItem = item
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("关闭") { vm.selectedUcTodo = nil }
                 }

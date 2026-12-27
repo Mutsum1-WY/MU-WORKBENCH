@@ -293,4 +293,41 @@ class WidgetDataBuilderTest {
         assertEquals(LocalDate.of(2026, 9, 10), bounds.first)
         assertEquals(LocalDate.of(2026, 9, 10), bounds.second)
     }
+
+    @Test
+    fun widgetRows_excludeIgnoredUcloudAcrossTabsAndRestoreCorrectly() {
+        val tt = sampleTimetable()
+        val day = LocalDate.of(2026, 9, 7)
+        val uKeep = UcloudTodoItem("u_keep", "正常云邮作业", endTime = "2026-09-10 23:59")
+        val uIgn = UcloudTodoItem("u_ign", "已忽略云邮作业", endTime = "2026-09-11 23:59")
+        val stateIgnored = WorkbenchState(
+            ucloud = UcloudConfig(on = true, items = listOf(uKeep, uIgn), ignored = setOf("u_ign"))
+        )
+        for (tab in listOf("today", "all", "ucloud")) {
+            val rows = WidgetDataBuilder.buildTodoWidgetRows(
+                state = stateIgnored,
+                holidays = emptyMap(),
+                timetable = tt,
+                today = day,
+                nowTime = LocalTime.of(10, 0),
+                filter = tab,
+                accentColor = accent,
+                classColor = classCol
+            )
+            assertEquals("tab=$tab 应只含未忽略项", listOf("u_keep"), rows.map { it.id })
+        }
+
+        val stateRestored = stateIgnored.copy(ucloud = stateIgnored.ucloud.copy(ignored = emptySet()))
+        val restoredRows = WidgetDataBuilder.buildTodoWidgetRows(
+            state = stateRestored,
+            holidays = emptyMap(),
+            timetable = tt,
+            today = day,
+            nowTime = LocalTime.of(10, 0),
+            filter = "ucloud",
+            accentColor = accent,
+            classColor = classCol
+        )
+        assertEquals(listOf("u_keep", "u_ign"), restoredRows.map { it.id })
+    }
 }

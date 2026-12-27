@@ -468,6 +468,7 @@ enum IcsExporter {
         if options.includeUcloud {
             let alarm = options.includeAlarms ? "-PT60M" : nil
             for u in state.ucloud.items {
+                if state.ucloud.ignored.contains(u.id) { continue }
                 if !options.includeCompletedTodos && state.ucloud.done.contains(u.id) { continue }
                 guard let (date, hm) = parseDateAndTime(u.endTime),
                       let nextDay = cal.date(byAdding: .day, value: 1, to: date) else { continue }

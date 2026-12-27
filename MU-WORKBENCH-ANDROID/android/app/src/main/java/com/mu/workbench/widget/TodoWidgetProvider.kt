@@ -67,7 +67,7 @@ class TodoWidgetProvider : AppWidgetProvider() {
             val todayPending = todayTodos.count { !it.isDone }
             val todayDone = todayTodos.count { it.isDone }
             val allPending = state.todos.count { !TodoEngine.isDoneOnDate(it, todayKey) }
-            val ucPending = state.ucloud.items.count { it.id !in state.ucloud.done }.let {
+            val ucPending = state.ucloud.items.count { it.id !in state.ucloud.ignored && it.id !in state.ucloud.done }.let {
                 if (state.ucloud.on || filterMode == "ucloud") it else 0
             }
             val pct = if (todayTodos.isEmpty()) 100 else ((todayDone * 100f) / todayTodos.size).toInt().coerceIn(0, 100)

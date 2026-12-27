@@ -283,9 +283,16 @@ fun SettingsScreen(
                             OutlinedButton(onClick = {
                                 vm.askConfirm("清除云邮凭据", "确定清除本地保存的学工号和密码吗？") {
                                     ucUser = ""; ucPwd = ""
-                                    vm.updateState { s -> s.copy(ucloud = s.ucloud.copy(on = true, id = "", pwd = "", token = "", refreshToken = "", items = emptyList())) }
+                                    vm.updateState { s -> s.copy(ucloud = s.ucloud.copy(on = true, id = "", pwd = "", token = "", refreshToken = "", items = emptyList(), done = emptySet(), ignored = emptySet())) }
                                 }
                             }) { Text("清除") }
+                        }
+                        val ignoredCount = state.ucloud.items.count { it.id in state.ucloud.ignored }
+                        OutlinedButton(
+                            onClick = { vm.openIgnoredUcloudSheet() },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("忽略的作业（$ignoredCount）")
                         }
                     }
                 }

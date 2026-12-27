@@ -294,4 +294,34 @@ class IcsExporterTest {
         assertTrue(res.icsContent.contains("BEGIN:VEVENT\r\n"))
         assertTrue(res.icsContent.contains("END:VCALENDAR\r\n"))
     }
+
+    @Test
+    fun generate_excludesIgnoredUcloudEvenWhenIncludeCompletedIsTrue() {
+        val u1 = UcloudTodoItem("u_keep", "保留作业", endTime = "2026-10-15 23:59:00", type = 1)
+        val u2 = UcloudTodoItem("u_ign", "忽略作业", endTime = "2026-10-16 23:59:00", type = 1)
+        val stateIgnored = WorkbenchState(
+            ucloud = UcloudConfig(
+                on = true,
+                items = listOf(u1, u2),
+                ignored = setOf("u_ign")
+            )
+        )
+        val opts = IcsExporter.Options(
+            includeCourses = false,
+            includeTodos = false,
+            includeExams = false,
+            includeUcloud = true,
+            includeProjects = false,
+            includeCompletedTodos = true
+        )
+        val resIgnored = IcsExporter.generate(stateIgnored, TimetableData(), emptyMap(), opts, LocalDate.of(2026, 10, 8))
+        assertEquals(1, resIgnored.stats.ucloud)
+        assertTrue(resIgnored.icsContent.contains("保留作业"))
+        assertFalse(resIgnored.icsContent.contains("忽略作业"))
+
+        val stateRestored = stateIgnored.copy(ucloud = stateIgnored.ucloud.copy(ignored = emptySet()))
+        val resRestored = IcsExporter.generate(stateRestored, TimetableData(), emptyMap(), opts, LocalDate.of(2026, 10, 8))
+        assertEquals(2, resRestored.stats.ucloud)
+        assertTrue(resRestored.icsContent.contains("忽略作业"))
+    }
 }

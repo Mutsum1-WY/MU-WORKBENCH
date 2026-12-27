@@ -173,8 +173,8 @@ fun TodayScreen(vm: WorkbenchViewModel) {
         lifecycleOwner.lifecycle.addObserver(obs)
         onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
     }
-    val hasActiveUcloudProgress = remember(state.ucloud.on, state.ucloud.items, state.ucloud.done) {
-        state.ucloud.on && state.ucloud.items.any { it.id !in state.ucloud.done && it.endTime.isNotEmpty() }
+    val hasActiveUcloudProgress = remember(state.ucloud.on, state.ucloud.items, state.ucloud.done, state.ucloud.ignored) {
+        state.ucloud.on && state.ucloud.items.any { it.id !in state.ucloud.ignored && it.id !in state.ucloud.done && it.endTime.isNotEmpty() }
     }
     val sheenPhaseState: State<Float> = if (isScreenResumed && hasActiveUcloudProgress) {
         val sheenTransition = rememberInfiniteTransition(label = "ucSheenShared")
@@ -539,15 +539,36 @@ fun TodayScreen(vm: WorkbenchViewModel) {
 
         // 云邮待办卡片（始终根据开关展示，未配账号时给快捷入口，展开查详情）
         if (state.ucloud.on) {
-            val ucItems = state.ucloud.items
+            val ignoredUcCount = state.ucloud.items.count { it.id in state.ucloud.ignored }
+            val ucItems = state.ucloud.items.filter { it.id !in state.ucloud.ignored }
             val ucPending = ucItems.count { it.id !in state.ucloud.done }
             item(key = "uc_header") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MuSectionHeader(
                         "云邮待办",
-                        if (ucItems.isNotEmpty()) "$ucPending / ${ucItems.size} 未处理" else "未拉取",
+                        when {
+                            ucItems.isNotEmpty() -> "$ucPending / ${ucItems.size} 未处理"
+                            ignoredUcCount > 0 -> "已忽略 $ignoredUcCount 项"
+                            else -> "未拉取"
+                        },
                         modifier = Modifier.weight(1f)
                     )
+                    if (ignoredUcCount > 0 || (state.ucloud.id.isNotBlank() && state.ucloud.pwd.isNotBlank())) {
+                        TextButton(
+                            onClick = { vm.openIgnoredUcloudSheet() },
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                            modifier = Modifier.height(30.dp)
+                        ) {
+                            Text(
+                                text = if (ignoredUcCount > 0) "忽略的作业 ($ignoredUcCount)" else "忽略的作业",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (ignoredUcCount > 0) mu.accentInk else mu.ink3,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
                     IconButton(onClick = { vm.syncUcloudOnly() }) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "刷新云邮", tint = mu.accentInk)
                     }
@@ -570,12 +591,19 @@ fun TodayScreen(vm: WorkbenchViewModel) {
                 }
             } else if (ucItems.isEmpty()) {
                 item(key = "uc_empty") {
-                    MuCard(backgroundColor = mu.surface2, onClick = { vm.syncUcloudOnly() }) {
+                    MuCard(
+                        backgroundColor = mu.surface2,
+                        onClick = {
+                            if (ignoredUcCount > 0) vm.openIgnoredUcloudSheet()
+                            else vm.syncUcloudOnly()
+                        }
+                    ) {
                         Text(
-                            if (state.ucloud.lastError.isNotEmpty()) "同步失败：${state.ucloud.lastError}（点此重试）"
+                            if (ignoredUcCount > 0) "当前云邮待办均已忽略（$ignoredUcCount 项），点此打开「忽略的作业」查看或复原"
+                            else if (state.ucloud.lastError.isNotEmpty()) "同步失败：${state.ucloud.lastError}（点此重试）"
                             else if (state.ucloud.lastSync > 0L) "云邮里没有未完成的作业了 🎉"
                             else "点此同步云邮未完成待办",
-                            color = if (state.ucloud.lastError.isNotEmpty()) mu.danger else mu.ink2,
+                            color = if (ignoredUcCount == 0 && state.ucloud.lastError.isNotEmpty()) mu.danger else mu.ink2,
                             fontSize = 13.sp
                         )
                     }
@@ -674,16 +702,16 @@ fun TodayScreen(vm: WorkbenchViewModel) {
                                         Text(metaBits.joinToString(" · "), fontSize = 11.sp, color = mu.ink3)
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     OutlinedButton(
                                         onClick = { vm.openExternalUrl("https://ucloud.bupt.edu.cn/uclass/index.html#/student/homePage") },
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                                         shape = RoundedCornerShape(mu.cardRadius),
                                         modifier = Modifier.height(32.dp)
                                     ) {
-                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(14.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("在云邮中打开", fontSize = 11.5.sp)
+                                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, modifier = Modifier.size(13.dp))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text("云邮打开", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                                     }
                                     Button(
                                         onClick = { vm.toggleUcloudDone(u.id) },
@@ -691,7 +719,26 @@ fun TodayScreen(vm: WorkbenchViewModel) {
                                         shape = RoundedCornerShape(mu.cardRadius),
                                         modifier = Modifier.height(32.dp)
                                     ) {
-                                        Text(if (uDone) "取消已处理" else "标记已处理", fontSize = 11.5.sp)
+                                        Text(if (uDone) "取消已处理" else "标记已处理", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            vm.askConfirm(
+                                                title = "忽略该云邮作业？",
+                                                msg = "确定忽略「${u.title}」吗？\n忽略后将不再在首页、小组件和导出日历中显示，但可随时在「忽略的作业」中复原。",
+                                                confirmLabel = "确认忽略",
+                                                isDanger = true
+                                            ) {
+                                                expandedUcloudId = ""
+                                                vm.ignoreUcloudTodo(u.id)
+                                            }
+                                        },
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = mu.danger),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(mu.cardRadius),
+                                        modifier = Modifier.height(32.dp)
+                                    ) {
+                                        Text("忽略", fontSize = 11.5.sp, maxLines = 1, softWrap = false)
                                     }
                                 }
                             }

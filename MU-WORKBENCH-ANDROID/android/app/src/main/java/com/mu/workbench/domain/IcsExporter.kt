@@ -485,6 +485,7 @@ object IcsExporter {
         if (options.includeUcloud) {
             val alarmTrigger = if (options.includeAlarms) "-PT60M" else null
             for (u in state.ucloud.items) {
+                if (u.id in state.ucloud.ignored) continue
                 if (!options.includeCompletedTodos && u.id in state.ucloud.done) continue
                 val (date, endTime) = parseDateTime(u.endTime) ?: continue
                 val typeLabel = when (u.type) {

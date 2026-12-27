@@ -379,6 +379,81 @@ struct UcloudConfig: Codable, Equatable {
     var trace: [String] = []
     var items: [UcloudTodoItem] = []
     var done: [String] = []
+    var ignored: [String] = []
+
+    init(
+        on: Bool = true,
+        id: String = "",
+        pwd: String = "",
+        token: String = "",
+        refreshToken: String = "",
+        userId: String = "",
+        userInfoId: String = "",
+        identity: String = "",
+        roleId: String = "",
+        roleName: String = "",
+        tokenAt: Int64 = 0,
+        lastSync: Int64 = 0,
+        lastError: String = "",
+        alertOn: Bool = true,
+        seen: [String] = [],
+        seenInit: Bool = false,
+        courseMap: [String: String] = [:],
+        details: [String: UcloudDetailCache] = [:],
+        trace: [String] = [],
+        items: [UcloudTodoItem] = [],
+        done: [String] = [],
+        ignored: [String] = []
+    ) {
+        self.on = on
+        self.id = id
+        self.pwd = pwd
+        self.token = token
+        self.refreshToken = refreshToken
+        self.userId = userId
+        self.userInfoId = userInfoId
+        self.identity = identity
+        self.roleId = roleId
+        self.roleName = roleName
+        self.tokenAt = tokenAt
+        self.lastSync = lastSync
+        self.lastError = lastError
+        self.alertOn = alertOn
+        self.seen = seen
+        self.seenInit = seenInit
+        self.courseMap = courseMap
+        self.details = details
+        self.trace = trace
+        self.items = items
+        self.done = done
+        self.ignored = ignored
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        on = try c.decodeIfPresent(Bool.self, forKey: .on) ?? true
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""
+        pwd = try c.decodeIfPresent(String.self, forKey: .pwd) ?? ""
+        token = try c.decodeIfPresent(String.self, forKey: .token) ?? ""
+        refreshToken = try c.decodeIfPresent(String.self, forKey: .refreshToken) ?? ""
+        userId = try c.decodeIfPresent(String.self, forKey: .userId) ?? ""
+        userInfoId = try c.decodeIfPresent(String.self, forKey: .userInfoId) ?? ""
+        identity = try c.decodeIfPresent(String.self, forKey: .identity) ?? ""
+        roleId = try c.decodeIfPresent(String.self, forKey: .roleId) ?? ""
+        roleName = try c.decodeIfPresent(String.self, forKey: .roleName) ?? ""
+        tokenAt = try c.decodeIfPresent(Int64.self, forKey: .tokenAt) ?? 0
+        lastSync = try c.decodeIfPresent(Int64.self, forKey: .lastSync) ?? 0
+        lastError = try c.decodeIfPresent(String.self, forKey: .lastError) ?? ""
+        alertOn = try c.decodeIfPresent(Bool.self, forKey: .alertOn) ?? true
+        seen = try c.decodeIfPresent([String].self, forKey: .seen) ?? []
+        seenInit = try c.decodeIfPresent(Bool.self, forKey: .seenInit) ?? false
+        courseMap = try c.decodeIfPresent([String: String].self, forKey: .courseMap) ?? [:]
+        details = try c.decodeIfPresent([String: UcloudDetailCache].self, forKey: .details) ?? [:]
+        trace = try c.decodeIfPresent([String].self, forKey: .trace) ?? []
+        items = try c.decodeIfPresent([UcloudTodoItem].self, forKey: .items) ?? []
+        done = try c.decodeIfPresent([String].self, forKey: .done) ?? []
+        ignored = try c.decodeIfPresent([String].self, forKey: .ignored) ?? []
+    }
 }
 
 struct HwTerm: Codable, Identifiable, Equatable {

@@ -246,6 +246,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     private val _showIcsExportSheet = MutableStateFlow(false)
     val showIcsExportSheet: StateFlow<Boolean> = _showIcsExportSheet.asStateFlow()
 
+    private val _showIgnoredUcloudSheet = MutableStateFlow(false)
+    val showIgnoredUcloudSheet: StateFlow<Boolean> = _showIgnoredUcloudSheet.asStateFlow()
+
     private val _confirmDialog = MutableStateFlow<ConfirmDialogState?>(null)
     val confirmDialog: StateFlow<ConfirmDialogState?> = _confirmDialog.asStateFlow()
 
@@ -513,6 +516,8 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     fun closeWidgetPinSheet() { _showWidgetPinSheet.value = false }
     fun openIcsExportSheet() { _showIcsExportSheet.value = true }
     fun closeIcsExportSheet() { _showIcsExportSheet.value = false }
+    fun openIgnoredUcloudSheet() { _showIgnoredUcloudSheet.value = true }
+    fun closeIgnoredUcloudSheet() { _showIgnoredUcloudSheet.value = false }
     fun openScanOverlay() { _scanStatus.value = null; _showScanOverlay.value = true }
     fun closeScanOverlay() { _showScanOverlay.value = false }
 
@@ -526,6 +531,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         if (_weijian.value.randomItem != null) { dismissWeijianRandom(); return true }
         if (_showWidgetPinSheet.value) { _showWidgetPinSheet.value = false; return true }
         if (_showIcsExportSheet.value) { _showIcsExportSheet.value = false; return true }
+        if (_showIgnoredUcloudSheet.value) { _showIgnoredUcloudSheet.value = false; return true }
         if (_showTodoEditor.value) { _showTodoEditor.value = false; return true }
         if (_showProjectEditor.value) { _showProjectEditor.value = false; return true }
         if (_showScanOverlay.value) { _showScanOverlay.value = false; return true }
@@ -1089,14 +1095,22 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                         seen = prev.seen,
                         seenInit = prev.seenInit,
                         done = prev.done,
+                        ignored = prev.ignored,
                         courseMap = prev.courseMap,
                         details = prev.details
                     )
                     NativeClients.syncUcloudTodos(logged)
                 }
                 updateState { s ->
-                    val nextPortal = if (prev.id != cfg.id) s.portal.copy(cookieJarJson = "") else s.portal
-                    s.copy(ucloud = cfg, portal = nextPortal)
+                    val sameAccount = prev.id == cfg.id
+                    val nextPortal = if (!sameAccount) s.portal.copy(cookieJarJson = "") else s.portal
+                    s.copy(
+                        ucloud = cfg.copy(
+                            done = if (sameAccount) s.ucloud.done + cfg.done else emptySet(),
+                            ignored = if (sameAccount) s.ucloud.ignored + cfg.ignored else emptySet()
+                        ),
+                        portal = nextPortal
+                    )
                 }
                 prefetchUcloudTodoDetails()
                 toast("云邮已同步：${items.size} 条未完成")
@@ -1120,7 +1134,14 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
             if (!silent) _busyLabel.value = "正在刷新云邮待办..."
             try {
                 val (cfg, items) = withContext(Dispatchers.IO) { NativeClients.syncUcloudTodos(cur) }
-                updateState { s -> s.copy(ucloud = cfg) }
+                updateState { s ->
+                    s.copy(
+                        ucloud = cfg.copy(
+                            done = s.ucloud.done,
+                            ignored = s.ucloud.ignored
+                        )
+                    )
+                }
                 prefetchUcloudTodoDetails()
                 if (!silent) toast("云邮已更新（${items.size} 条）")
             } catch (e: Throwable) {
@@ -1139,6 +1160,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 ucloud = nextCfg.copy(
                     items = s.ucloud.items,
                     done = s.ucloud.done,
+                    ignored = s.ucloud.ignored,
                     seen = s.ucloud.seen,
                     seenInit = s.ucloud.seenInit,
                     courseMap = s.ucloud.courseMap,
@@ -1178,6 +1200,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         if (!cur.on || cur.id.isBlank() || cur.pwd.isBlank()) return
         val missing = cur.items.filter { u ->
             u.id !in cur.done &&
+                u.id !in cur.ignored &&
                 u.endTime.isNotEmpty() &&
                 u.id !in ucloudDetailInFlight &&
                 cur.details[u.id]?.let { it.error.isEmpty() && it.fetchedAt > 0L } != true
@@ -1213,6 +1236,27 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
             if (id in set) set.remove(id) else set.add(id)
             s.copy(ucloud = s.ucloud.copy(done = set))
         }
+    }
+
+    fun ignoreUcloudTodo(id: String) {
+        updateState { s ->
+            s.copy(ucloud = s.ucloud.copy(ignored = s.ucloud.ignored + id))
+        }
+        toast("已忽略该云邮作业，可在「忽略的作业」中复原")
+    }
+
+    fun restoreUcloudTodo(id: String) {
+        updateState { s ->
+            s.copy(ucloud = s.ucloud.copy(ignored = s.ucloud.ignored - id))
+        }
+        toast("已复原到云邮待办")
+    }
+
+    fun restoreAllIgnoredUcloudTodos() {
+        updateState { s ->
+            s.copy(ucloud = s.ucloud.copy(ignored = emptySet()))
+        }
+        toast("已全部复原忽略的作业")
     }
 
     fun clearQrSignResult() {

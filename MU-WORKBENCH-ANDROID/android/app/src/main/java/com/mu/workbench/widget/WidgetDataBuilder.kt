@@ -267,9 +267,10 @@ object WidgetDataBuilder {
                 }
             }
             "ucloud" -> {
-                if (state.ucloud.items.isNotEmpty()) {
-                    val pending = state.ucloud.items.filter { it.id !in state.ucloud.done }
-                    val doneList = state.ucloud.items.filter { it.id in state.ucloud.done }
+                val visibleUc = state.ucloud.items.filter { it.id !in state.ucloud.ignored }
+                if (visibleUc.isNotEmpty()) {
+                    val pending = visibleUc.filter { it.id !in state.ucloud.done }
+                    val doneList = visibleUc.filter { it.id in state.ucloud.done }
                     for (u in pending + doneList) {
                         val isDone = u.id in state.ucloud.done
                         val meta = buildList {
@@ -359,7 +360,7 @@ object WidgetDataBuilder {
                     )
                 }
                 if (state.ucloud.on) {
-                    for (u in state.ucloud.items.filter { it.id !in state.ucloud.done }) {
+                    for (u in state.ucloud.items.filter { it.id !in state.ucloud.ignored && it.id !in state.ucloud.done }) {
                         val meta = buildList {
                             if (u.siteName.isNotEmpty()) add(u.siteName)
                             if (u.endTime.isNotEmpty()) add("截止 ${u.endTime.take(16).drop(5)}")
@@ -445,7 +446,7 @@ object WidgetDataBuilder {
                     )
                 }
                 if (state.ucloud.on) {
-                    for (u in state.ucloud.items.filter { it.id !in state.ucloud.done }) {
+                    for (u in state.ucloud.items.filter { it.id !in state.ucloud.ignored && it.id !in state.ucloud.done }) {
                         val meta = buildList {
                             if (u.siteName.isNotEmpty()) add(u.siteName)
                             if (u.endTime.isNotEmpty()) add("截止 ${u.endTime.take(16).drop(5)}")

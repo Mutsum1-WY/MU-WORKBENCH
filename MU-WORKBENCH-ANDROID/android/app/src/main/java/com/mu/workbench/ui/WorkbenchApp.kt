@@ -58,6 +58,7 @@ import com.mu.workbench.domain.AppUpdater
 import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
 import com.mu.workbench.ui.components.IcsExportSheet
+import com.mu.workbench.ui.components.IgnoredUcloudSheet
 import com.mu.workbench.ui.components.MuPageBackground
 import com.mu.workbench.ui.components.MuTabTransition
 import com.mu.workbench.ui.components.ProjectEditorSheet
@@ -112,6 +113,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
     val editingProject by vm.editingProject.collectAsState()
     val showWidgetPinSheet by vm.showWidgetPinSheet.collectAsState()
     val showIcsExportSheet by vm.showIcsExportSheet.collectAsState()
+    val showIgnoredUcloudSheet by vm.showIgnoredUcloudSheet.collectAsState()
     val confirmDialog by vm.confirmDialog.collectAsState()
     val showWelcomeDialog by vm.showWelcomeDialog.collectAsState()
     val updateState by vm.updateState.collectAsState()
@@ -164,7 +166,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
         }
     }
 
-    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || showWidgetPinSheet || showIcsExportSheet || confirmDialog != null || showWelcomeDialog || updateState.showDialog || tab != MainTab.TODAY
+    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || showWidgetPinSheet || showIcsExportSheet || showIgnoredUcloudSheet || confirmDialog != null || showWelcomeDialog || updateState.showDialog || tab != MainTab.TODAY
     BackHandler(enabled = hasOverlay) {
         vm.handleBack()
     }
@@ -392,6 +394,14 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
             IcsExportSheet(
                 vm = vm,
                 onDismiss = { vm.closeIcsExportSheet() }
+            )
+        }
+
+        // 忽略的云邮作业弹窗
+        if (showIgnoredUcloudSheet) {
+            IgnoredUcloudSheet(
+                vm = vm,
+                onDismiss = { vm.closeIgnoredUcloudSheet() }
             )
         }
 

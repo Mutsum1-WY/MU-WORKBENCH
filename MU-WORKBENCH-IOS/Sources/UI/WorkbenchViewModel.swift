@@ -390,9 +390,22 @@ final class WorkbenchViewModel: ObservableObject {
         guard !ucBusy else { return }
         ucBusy = true
         defer { ucBusy = false }
+        let prev = state.ucloud
         do {
-            let cfg = try await BuptNetworkClients.ucloudLogin(user: user, pwd: pwd)
-            let (syncedCfg, items) = try await BuptNetworkClients.syncUcloudTodos(cfg)
+            var cfg = try await BuptNetworkClients.ucloudLogin(user: user, pwd: pwd)
+            if prev.id == cfg.id {
+                cfg.done = prev.done
+                cfg.ignored = prev.ignored
+                cfg.seen = prev.seen
+                cfg.seenInit = prev.seenInit
+                cfg.courseMap = prev.courseMap
+                cfg.details = prev.details
+            }
+            var (syncedCfg, items) = try await BuptNetworkClients.syncUcloudTodos(cfg)
+            if prev.id == syncedCfg.id {
+                syncedCfg.done = Array(Set(state.ucloud.done).union(syncedCfg.done))
+                syncedCfg.ignored = Array(Set(state.ucloud.ignored).union(syncedCfg.ignored))
+            }
             state.ucloud = syncedCfg
             saveState()
             MuHaptic.medium()
@@ -413,7 +426,9 @@ final class WorkbenchViewModel: ObservableObject {
         ucBusy = true
         defer { ucBusy = false }
         do {
-            let (cfg, items) = try await BuptNetworkClients.syncUcloudTodos(state.ucloud)
+            var (cfg, items) = try await BuptNetworkClients.syncUcloudTodos(state.ucloud)
+            cfg.done = state.ucloud.done
+            cfg.ignored = state.ucloud.ignored
             state.ucloud = cfg
             saveState()
             showToast("云邮已刷新（\(items.count) 条）")
@@ -434,13 +449,37 @@ final class WorkbenchViewModel: ObservableObject {
         saveState()
     }
 
+    func ignoreUcloudTodo(_ itemId: String) {
+        if !state.ucloud.ignored.contains(itemId) {
+            state.ucloud.ignored.append(itemId)
+            MuHaptic.medium()
+        }
+        saveState()
+        showToast("已忽略该云邮作业，可在「忽略的作业」中复原")
+    }
+
+    func restoreUcloudTodo(_ itemId: String) {
+        state.ucloud.ignored.removeAll { $0 == itemId }
+        saveState()
+        showToast("已复原到云邮待办")
+    }
+
+    func restoreAllIgnoredUcloudTodos() {
+        state.ucloud.ignored.removeAll()
+        saveState()
+        showToast("已全部复原忽略的作业")
+    }
+
     func loadUcloudDetail(for item: UcloudTodoItem) async {
         selectedUcTodo = item
         if state.ucloud.details[item.id] != nil { return }
         ucDetailLoadingId = item.id
         defer { ucDetailLoadingId = nil }
         do {
-            let (cfg, cache) = try await BuptNetworkClients.fetchUcloudTodoDetail(state.ucloud, activityId: item.id)
+            var (cfg, cache) = try await BuptNetworkClients.fetchUcloudTodoDetail(state.ucloud, activityId: item.id)
+            cfg.done = state.ucloud.done
+            cfg.ignored = state.ucloud.ignored
+            cfg.items = state.ucloud.items
             state.ucloud = cfg
             state.ucloud.details[item.id] = cache
             saveState()

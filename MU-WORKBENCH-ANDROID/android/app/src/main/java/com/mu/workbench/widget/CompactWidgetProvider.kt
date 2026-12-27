@@ -49,7 +49,7 @@ class CompactWidgetProvider : AppWidgetProvider() {
             val todayTodos = TodoEngine.todayItems(state, holidays, today)
             val pendingTodos = todayTodos.filter { !it.isDone }
             val doneCount = todayTodos.size - pendingTodos.size
-            val ucPending = if (state.ucloud.on) state.ucloud.items.filter { it.id !in state.ucloud.done } else emptyList()
+            val ucPending = if (state.ucloud.on) state.ucloud.items.filter { it.id !in state.ucloud.ignored && it.id !in state.ucloud.done } else emptyList()
             val pct = if (todayTodos.isEmpty()) 100 else ((doneCount * 100f) / todayTodos.size).toInt().coerceIn(0, 100)
             val wk = ScheduleEngine.weekdayName(today)
 
