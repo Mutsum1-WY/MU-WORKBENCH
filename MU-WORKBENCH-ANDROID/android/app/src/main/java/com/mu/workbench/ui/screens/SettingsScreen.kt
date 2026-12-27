@@ -283,7 +283,7 @@ fun SettingsScreen(
                             OutlinedButton(onClick = {
                                 vm.askConfirm("清除云邮凭据", "确定清除本地保存的学工号和密码吗？") {
                                     ucUser = ""; ucPwd = ""
-                                    vm.updateState { s -> s.copy(ucloud = s.ucloud.copy(on = true, id = "", pwd = "", token = "", refreshToken = "", items = emptyList(), done = emptySet(), ignored = emptySet())) }
+                                    vm.updateState { s -> s.copy(ucloud = s.ucloud.copy(on = true, id = "", pwd = "", token = "", refreshToken = "", items = emptyList(), done = emptySet(), doneUpdatedAt = emptyMap(), ignored = emptySet(), ignoredUpdatedAt = emptyMap())) }
                                 }
                             }) { Text("清除") }
                         }

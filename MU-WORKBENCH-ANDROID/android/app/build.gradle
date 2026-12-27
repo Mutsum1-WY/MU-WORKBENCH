@@ -13,8 +13,8 @@ android {
         applicationId "com.mu.workbench"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 59
-        versionName "2.40.1"
+        versionCode 60
+        versionName "2.40.2"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 

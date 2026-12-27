@@ -1,5 +1,6 @@
 package com.mu.workbench.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -7,13 +8,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mu.workbench.ui.WorkbenchViewModel
 import com.mu.workbench.ui.theme.LocalMuColors
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,6 +41,14 @@ fun IgnoredUcloudSheet(
     val state by vm.state.collectAsState()
     val ignoredItems = state.ucloud.items.filter { it.id in state.ucloud.ignored }
     val itemShape = RoundedCornerShape(mu.cardRadius)
+    var feedbackMsg by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(feedbackMsg) {
+        if (feedbackMsg != null) {
+            delay(2400L)
+            feedbackMsg = null
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -60,13 +75,15 @@ fun IgnoredUcloudSheet(
                 if (ignoredItems.isNotEmpty()) {
                     TextButton(
                         onClick = {
+                            val restoreCount = ignoredItems.size
                             vm.askConfirm(
                                 title = "全部复原？",
-                                msg = "确定将全部 ${ignoredItems.size} 项忽略的作业恢复到首页云邮待办吗？",
+                                msg = "确定将全部 $restoreCount 项忽略的作业恢复到首页云邮待办吗？",
                                 confirmLabel = "全部复原",
                                 isDanger = false
                             ) {
                                 vm.restoreAllIgnoredUcloudTodos()
+                                feedbackMsg = "已全部复原 $restoreCount 项作业到首页云邮待办"
                             }
                         },
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
@@ -76,6 +93,33 @@ fun IgnoredUcloudSheet(
                 }
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "关闭", tint = mu.ink2)
+                }
+            }
+
+            AnimatedVisibility(visible = feedbackMsg != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+                        .clip(itemShape)
+                        .background(mu.ok.copy(alpha = 0.12f))
+                        .border(1.dp, mu.ok.copy(alpha = 0.35f), itemShape)
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = mu.ok,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = feedbackMsg.orEmpty(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = mu.ok
+                    )
                 }
             }
 
@@ -156,7 +200,8 @@ fun IgnoredUcloudSheet(
                                         text = u.title,
                                         fontSize = 13.5.sp,
                                         fontWeight = FontWeight.Bold,
-                                        color = mu.ink
+                                        color = mu.ink,
+                                        modifier = Modifier.weight(1f)
                                     )
                                 }
                                 val meta = buildList {
@@ -172,7 +217,10 @@ fun IgnoredUcloudSheet(
                                 }
                             }
                             Button(
-                                onClick = { vm.restoreUcloudTodo(u.id) },
+                                onClick = {
+                                    vm.restoreUcloudTodo(u.id)
+                                    feedbackMsg = "已复原「${u.title}」到首页云邮待办"
+                                },
                                 shape = itemShape,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = mu.accent,

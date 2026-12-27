@@ -1095,7 +1095,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                         seen = prev.seen,
                         seenInit = prev.seenInit,
                         done = prev.done,
+                        doneUpdatedAt = prev.doneUpdatedAt,
                         ignored = prev.ignored,
+                        ignoredUpdatedAt = prev.ignoredUpdatedAt,
                         courseMap = prev.courseMap,
                         details = prev.details
                     )
@@ -1106,8 +1108,10 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                     val nextPortal = if (!sameAccount) s.portal.copy(cookieJarJson = "") else s.portal
                     s.copy(
                         ucloud = cfg.copy(
-                            done = if (sameAccount) s.ucloud.done + cfg.done else emptySet(),
-                            ignored = if (sameAccount) s.ucloud.ignored + cfg.ignored else emptySet()
+                            done = if (sameAccount) s.ucloud.done else emptySet(),
+                            doneUpdatedAt = if (sameAccount) s.ucloud.doneUpdatedAt else emptyMap(),
+                            ignored = if (sameAccount) s.ucloud.ignored else emptySet(),
+                            ignoredUpdatedAt = if (sameAccount) s.ucloud.ignoredUpdatedAt else emptyMap()
                         ),
                         portal = nextPortal
                     )
@@ -1138,7 +1142,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                     s.copy(
                         ucloud = cfg.copy(
                             done = s.ucloud.done,
-                            ignored = s.ucloud.ignored
+                            doneUpdatedAt = s.ucloud.doneUpdatedAt,
+                            ignored = s.ucloud.ignored,
+                            ignoredUpdatedAt = s.ucloud.ignoredUpdatedAt
                         )
                     )
                 }
@@ -1160,7 +1166,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 ucloud = nextCfg.copy(
                     items = s.ucloud.items,
                     done = s.ucloud.done,
+                    doneUpdatedAt = s.ucloud.doneUpdatedAt,
                     ignored = s.ucloud.ignored,
+                    ignoredUpdatedAt = s.ucloud.ignoredUpdatedAt,
                     seen = s.ucloud.seen,
                     seenInit = s.ucloud.seenInit,
                     courseMap = s.ucloud.courseMap,
@@ -1234,28 +1242,58 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         updateState { s ->
             val set = s.ucloud.done.toMutableSet()
             if (id in set) set.remove(id) else set.add(id)
-            s.copy(ucloud = s.ucloud.copy(done = set))
+            val ts = maxOf(System.currentTimeMillis(), (s.ucloud.doneUpdatedAt[id] ?: 0L) + 1L)
+            s.copy(
+                ucloud = s.ucloud.copy(
+                    done = set,
+                    doneUpdatedAt = s.ucloud.doneUpdatedAt + (id to ts)
+                )
+            )
         }
     }
 
     fun ignoreUcloudTodo(id: String) {
         updateState { s ->
-            s.copy(ucloud = s.ucloud.copy(ignored = s.ucloud.ignored + id))
+            val ts = maxOf(System.currentTimeMillis(), (s.ucloud.ignoredUpdatedAt[id] ?: 0L) + 1L)
+            s.copy(
+                ucloud = s.ucloud.copy(
+                    ignored = s.ucloud.ignored + id,
+                    ignoredUpdatedAt = s.ucloud.ignoredUpdatedAt + (id to ts)
+                )
+            )
         }
         toast("已忽略该云邮作业，可在「忽略的作业」中复原")
     }
 
     fun restoreUcloudTodo(id: String) {
         updateState { s ->
-            s.copy(ucloud = s.ucloud.copy(ignored = s.ucloud.ignored - id))
+            val ts = maxOf(System.currentTimeMillis(), (s.ucloud.ignoredUpdatedAt[id] ?: 0L) + 1L)
+            s.copy(
+                ucloud = s.ucloud.copy(
+                    ignored = s.ucloud.ignored - id,
+                    ignoredUpdatedAt = s.ucloud.ignoredUpdatedAt + (id to ts)
+                )
+            )
         }
+        prefetchUcloudTodoDetails()
         toast("已复原到云邮待办")
     }
 
     fun restoreAllIgnoredUcloudTodos() {
         updateState { s ->
-            s.copy(ucloud = s.ucloud.copy(ignored = emptySet()))
+            val now = System.currentTimeMillis()
+            val nextTs = s.ucloud.ignoredUpdatedAt.toMutableMap()
+            s.ucloud.ignored.forEach { id ->
+                nextTs[id] = maxOf(now, (nextTs[id] ?: 0L) + 1L)
+            }
+            s.copy(
+                ucloud = s.ucloud.copy(
+                    ignored = emptySet(),
+                    ignoredUpdatedAt = nextTs
+                )
+            )
         }
+        prefetchUcloudTodoDetails()
         toast("已全部复原忽略的作业")
     }
 
@@ -1286,7 +1324,23 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
                 val res = withContext(Dispatchers.IO) {
                     NativeClients.submitQrSignDetailed(cur, trimmed)
                 }
-                res.updatedCfg?.let { upd -> updateState { s -> s.copy(ucloud = upd) } }
+                res.updatedCfg?.let { upd ->
+                    updateState { s ->
+                        s.copy(
+                            ucloud = upd.copy(
+                                items = s.ucloud.items,
+                                done = s.ucloud.done,
+                                doneUpdatedAt = s.ucloud.doneUpdatedAt,
+                                ignored = s.ucloud.ignored,
+                                ignoredUpdatedAt = s.ucloud.ignoredUpdatedAt,
+                                seen = s.ucloud.seen,
+                                seenInit = s.ucloud.seenInit,
+                                courseMap = s.ucloud.courseMap,
+                                details = s.ucloud.details
+                            )
+                        )
+                    }
+                }
                 _lastQrSignResult.value = res
                 _scanStatus.value = res.summaryMsg
                 toast(if (res.ok) "签到成功" else res.summaryMsg)

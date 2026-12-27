@@ -375,4 +375,80 @@ class WorkbenchFullFeatureTest {
         assertEquals(auth1, auth2)
         assertFalse(slot1 == auth1)
     }
+
+    @Test
+    fun ucloudFlagMerge_respectsRestoreTombstonesAndLegacyPayloads() {
+        val now = 100L * 86_400_000L
+        val base = now - 60_000L
+        val oldTombstone = now - 91L * 86_400_000L
+
+        // 1. 本地复原（base+2000）覆盖远端旧忽略（base+1000），并保留墓碑时间戳
+        val (s1, t1) = com.mu.workbench.data.WorkbenchRepository.mergeUcloudFlagSet(
+            localSet = emptySet(),
+            localTs = mapOf("u1" to base + 2000L),
+            remoteSet = setOf("u1"),
+            remoteTs = mapOf("u1" to base + 1000L),
+            nowMs = now
+        )
+        assertFalse("u1" in s1)
+        assertEquals(base + 2000L, t1["u1"])
+
+        // 2. 本地复原（base+2000）覆盖无时间戳的旧版 v2.40.1 远端忽略
+        val (s2, t2) = com.mu.workbench.data.WorkbenchRepository.mergeUcloudFlagSet(
+            localSet = emptySet(),
+            localTs = mapOf("u_legacy" to base + 2000L),
+            remoteSet = setOf("u_legacy"),
+            remoteTs = emptyMap(),
+            nowMs = now
+        )
+        assertFalse("u_legacy" in s2)
+        assertEquals(base + 2000L, t2["u_legacy"])
+
+        // 3. 双端均无时间戳时保持向后兼容的并集语义
+        val (s3, t3) = com.mu.workbench.data.WorkbenchRepository.mergeUcloudFlagSet(
+            localSet = setOf("a"),
+            localTs = emptyMap(),
+            remoteSet = setOf("b"),
+            remoteTs = emptyMap(),
+            nowMs = now
+        )
+        assertEquals(setOf("a", "b"), s3)
+        assertTrue(t3.isEmpty())
+
+        // 4. 远端更新的复原（base+3000）覆盖本地较旧的忽略（base+1000）
+        val (s4, t4) = com.mu.workbench.data.WorkbenchRepository.mergeUcloudFlagSet(
+            localSet = setOf("u_remote_restore"),
+            localTs = mapOf("u_remote_restore" to base + 1000L),
+            remoteSet = emptySet(),
+            remoteTs = mapOf("u_remote_restore" to base + 3000L),
+            nowMs = now
+        )
+        assertFalse("u_remote_restore" in s4)
+        assertEquals(base + 3000L, t4["u_remote_restore"])
+
+        // 5. 超过 90 天的已复原墓碑自动清理，活跃忽略项保留
+        val (s5, t5) = com.mu.workbench.data.WorkbenchRepository.mergeUcloudFlagSet(
+            localSet = setOf("active_ign"),
+            localTs = mapOf("active_ign" to oldTombstone, "expired_tomb" to oldTombstone),
+            remoteSet = emptySet(),
+            remoteTs = emptyMap(),
+            nowMs = now
+        )
+        assertEquals(setOf("active_ign"), s5)
+        assertEquals(oldTombstone, t5["active_ign"])
+        assertFalse("expired_tomb" in t5)
+
+        // 6. 批量复原（base+5000）不会在合并旧远端忽略时反弹
+        val (s6, t6) = com.mu.workbench.data.WorkbenchRepository.mergeUcloudFlagSet(
+            localSet = emptySet(),
+            localTs = mapOf("b1" to base + 5000L, "b2" to base + 5000L),
+            remoteSet = setOf("b1", "b2", "b3"),
+            remoteTs = mapOf("b1" to base + 1000L, "b2" to base + 2000L, "b3" to base + 3000L),
+            nowMs = now
+        )
+        assertEquals(setOf("b3"), s6)
+        assertEquals(base + 5000L, t6["b1"])
+        assertEquals(base + 5000L, t6["b2"])
+        assertEquals(base + 3000L, t6["b3"])
+    }
 }

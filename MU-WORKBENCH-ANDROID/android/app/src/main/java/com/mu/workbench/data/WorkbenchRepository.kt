@@ -16,6 +16,45 @@ class WorkbenchRepository(private val ctx: Context) {
     companion object {
         private const val MIGRATION_PREFS = "mu_migrations"
         private const val KEY_JW_WEEK0_FIX_V2391 = "jw_week0_fix_v2391"
+        private const val UCLOUD_TOMBSTONE_RETENTION_MS = 90L * 86_400_000L
+
+        internal fun mergeUcloudFlagSet(
+            localSet: Set<String>,
+            localTs: Map<String, Long>,
+            remoteSet: Set<String>,
+            remoteTs: Map<String, Long>,
+            nowMs: Long = System.currentTimeMillis()
+        ): Pair<Set<String>, Map<String, Long>> {
+            val allIds = LinkedHashSet<String>().apply {
+                addAll(localSet)
+                addAll(remoteSet)
+                addAll(localTs.keys)
+                addAll(remoteTs.keys)
+            }
+            val mergedSet = linkedSetOf<String>()
+            val mergedTs = LinkedHashMap<String, Long>()
+            val cutoff = nowMs - UCLOUD_TOMBSTONE_RETENTION_MS
+            for (id in allIds) {
+                if (id.isEmpty()) continue
+                val lt = localTs[id] ?: 0L
+                val rt = remoteTs[id] ?: 0L
+                val inLocal = id in localSet
+                val inRemote = id in remoteSet
+                val keep = when {
+                    lt > rt -> inLocal
+                    rt > lt -> inRemote
+                    else -> inLocal || inRemote
+                }
+                val ts = maxOf(lt, rt)
+                if (keep) {
+                    mergedSet += id
+                    if (ts > 0L) mergedTs[id] = ts
+                } else if (ts >= cutoff && ts > 0L) {
+                    mergedTs[id] = ts
+                }
+            }
+            return mergedSet to mergedTs
+        }
 
         internal fun migrateJwWeek0State(state: WorkbenchState): Pair<WorkbenchState, Boolean> {
             val tt = state.timetable
@@ -349,6 +388,24 @@ class WorkbenchRepository(private val ctx: Context) {
                 if (obj.optBoolean(k, false)) ucIgnored += k
             }
         }
+        val ucIgnoredUpdatedAt = LinkedHashMap<String, Long>()
+        ucObj.optJSONObject("ignoredUpdatedAt")?.let { obj ->
+            val ks = obj.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                val ts = obj.optLong(k, 0L)
+                if (k.isNotEmpty() && ts > 0L) ucIgnoredUpdatedAt[k] = ts
+            }
+        }
+        val ucDoneUpdatedAt = LinkedHashMap<String, Long>()
+        ucObj.optJSONObject("doneUpdatedAt")?.let { obj ->
+            val ks = obj.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                val ts = obj.optLong(k, 0L)
+                if (k.isNotEmpty() && ts > 0L) ucDoneUpdatedAt[k] = ts
+            }
+        }
         val ucSeen = mutableSetOf<String>()
         ucObj.optJSONObject("seen")?.let { obj ->
             val ks = obj.keys()
@@ -404,7 +461,9 @@ class WorkbenchRepository(private val ctx: Context) {
             details = ucDetails,
             items = ucItems,
             done = ucDone,
-            ignored = ucIgnored
+            ignored = ucIgnored,
+            ignoredUpdatedAt = ucIgnoredUpdatedAt,
+            doneUpdatedAt = ucDoneUpdatedAt
         )
 
         val ptObj = o.optJSONObject("portal") ?: JSONObject()
@@ -957,6 +1016,8 @@ class WorkbenchRepository(private val ctx: Context) {
             put("seen", JSONObject().apply { s.ucloud.seen.forEach { put(it, true) } })
             put("done", JSONObject().apply { s.ucloud.done.forEach { put(it, true) } })
             put("ignored", JSONObject().apply { s.ucloud.ignored.forEach { put(it, true) } })
+            put("ignoredUpdatedAt", JSONObject().apply { s.ucloud.ignoredUpdatedAt.forEach { (k, v) -> if (v > 0L) put(k, v) } })
+            put("doneUpdatedAt", JSONObject().apply { s.ucloud.doneUpdatedAt.forEach { (k, v) -> if (v > 0L) put(k, v) } })
             put("courseMap", JSONObject().apply { s.ucloud.courseMap.forEach { (k, v) -> put(k, v) } })
             put("details", JSONObject().apply {
                 s.ucloud.details.forEach { (k, d) ->
@@ -1226,7 +1287,9 @@ class WorkbenchRepository(private val ctx: Context) {
             put("todayPomos", s.todayPomos)
             put("todayPomoDate", s.todayPomoDate)
             put("ucloudDone", JSONArray(s.ucloud.done.toList()))
+            put("ucloudDoneUpdatedAt", JSONObject().apply { s.ucloud.doneUpdatedAt.forEach { (k, v) -> if (v > 0L) put(k, v) } })
             put("ucloudIgnored", JSONArray(s.ucloud.ignored.toList()))
+            put("ucloudIgnoredUpdatedAt", JSONObject().apply { s.ucloud.ignoredUpdatedAt.forEach { (k, v) -> if (v > 0L) put(k, v) } })
             put("bonus", full.optJSONObject("bonus") ?: JSONObject())
             put("zz", full.optJSONObject("zz") ?: JSONObject())
             put("settings", JSONObject().apply {
@@ -1244,13 +1307,41 @@ class WorkbenchRepository(private val ctx: Context) {
     fun mergeFromSyncPayload(local: WorkbenchState, remoteObj: JSONObject, overwriteLocal: Boolean = false): WorkbenchState {
         val remoteState = fromJson(remoteObj)
         if (overwriteLocal) {
+            val hasRemoteUcDone = remoteObj.has("ucloudDone")
             val remoteUcDone = mutableSetOf<String>()
             remoteObj.optJSONArray("ucloudDone")?.let { arr ->
-                for (i in 0 until arr.length()) remoteUcDone += arr.optString(i)
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i)
+                    if (v.isNotEmpty()) remoteUcDone += v
+                }
             }
+            val hasRemoteUcDoneTs = remoteObj.has("ucloudDoneUpdatedAt")
+            val remoteUcDoneTs = LinkedHashMap<String, Long>()
+            remoteObj.optJSONObject("ucloudDoneUpdatedAt")?.let { obj ->
+                val ks = obj.keys()
+                while (ks.hasNext()) {
+                    val k = ks.next()
+                    val ts = obj.optLong(k, 0L)
+                    if (k.isNotEmpty() && ts > 0L) remoteUcDoneTs[k] = ts
+                }
+            }
+            val hasRemoteUcIgnored = remoteObj.has("ucloudIgnored")
             val remoteUcIgnored = mutableSetOf<String>()
             remoteObj.optJSONArray("ucloudIgnored")?.let { arr ->
-                for (i in 0 until arr.length()) remoteUcIgnored += arr.optString(i)
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i)
+                    if (v.isNotEmpty()) remoteUcIgnored += v
+                }
+            }
+            val hasRemoteUcIgnoredTs = remoteObj.has("ucloudIgnoredUpdatedAt")
+            val remoteUcIgnoredTs = LinkedHashMap<String, Long>()
+            remoteObj.optJSONObject("ucloudIgnoredUpdatedAt")?.let { obj ->
+                val ks = obj.keys()
+                while (ks.hasNext()) {
+                    val k = ks.next()
+                    val ts = obj.optLong(k, 0L)
+                    if (k.isNotEmpty() && ts > 0L) remoteUcIgnoredTs[k] = ts
+                }
             }
             return local.copy(
                 todos = remoteState.todos,
@@ -1260,8 +1351,10 @@ class WorkbenchRepository(private val ctx: Context) {
                 todayPomos = remoteState.todayPomos,
                 todayPomoDate = remoteState.todayPomoDate,
                 ucloud = local.ucloud.copy(
-                    done = remoteUcDone.ifEmpty { local.ucloud.done },
-                    ignored = remoteUcIgnored
+                    done = if (hasRemoteUcDone) remoteUcDone else local.ucloud.done,
+                    doneUpdatedAt = if (hasRemoteUcDoneTs) remoteUcDoneTs else local.ucloud.doneUpdatedAt,
+                    ignored = if (hasRemoteUcIgnored) remoteUcIgnored else local.ucloud.ignored,
+                    ignoredUpdatedAt = if (hasRemoteUcIgnoredTs) remoteUcIgnoredTs else local.ucloud.ignoredUpdatedAt
                 ),
                 bonus = remoteState.bonus,
                 zz = remoteState.zz,
@@ -1312,12 +1405,48 @@ class WorkbenchRepository(private val ctx: Context) {
         val mergedHolidays = LinkedHashMap<String, HolidayEntry>(remoteState.holidayManual).apply { putAll(local.holidayManual) }
         val remoteUcDone = mutableSetOf<String>()
         remoteObj.optJSONArray("ucloudDone")?.let { arr ->
-            for (i in 0 until arr.length()) remoteUcDone += arr.optString(i)
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i)
+                if (v.isNotEmpty()) remoteUcDone += v
+            }
+        }
+        val remoteUcDoneTs = LinkedHashMap<String, Long>()
+        remoteObj.optJSONObject("ucloudDoneUpdatedAt")?.let { obj ->
+            val ks = obj.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                val ts = obj.optLong(k, 0L)
+                if (k.isNotEmpty() && ts > 0L) remoteUcDoneTs[k] = ts
+            }
         }
         val remoteUcIgnored = mutableSetOf<String>()
         remoteObj.optJSONArray("ucloudIgnored")?.let { arr ->
-            for (i in 0 until arr.length()) remoteUcIgnored += arr.optString(i)
+            for (i in 0 until arr.length()) {
+                val v = arr.optString(i)
+                if (v.isNotEmpty()) remoteUcIgnored += v
+            }
         }
+        val remoteUcIgnoredTs = LinkedHashMap<String, Long>()
+        remoteObj.optJSONObject("ucloudIgnoredUpdatedAt")?.let { obj ->
+            val ks = obj.keys()
+            while (ks.hasNext()) {
+                val k = ks.next()
+                val ts = obj.optLong(k, 0L)
+                if (k.isNotEmpty() && ts > 0L) remoteUcIgnoredTs[k] = ts
+            }
+        }
+        val (mergedUcDone, mergedUcDoneTs) = mergeUcloudFlagSet(
+            localSet = local.ucloud.done,
+            localTs = local.ucloud.doneUpdatedAt,
+            remoteSet = remoteUcDone,
+            remoteTs = remoteUcDoneTs
+        )
+        val (mergedUcIgnored, mergedUcIgnoredTs) = mergeUcloudFlagSet(
+            localSet = local.ucloud.ignored,
+            localTs = local.ucloud.ignoredUpdatedAt,
+            remoteSet = remoteUcIgnored,
+            remoteTs = remoteUcIgnoredTs
+        )
         val mergedPomos = when {
             remoteState.todayPomoDate > local.todayPomoDate -> remoteState.todayPomos to remoteState.todayPomoDate
             remoteState.todayPomoDate == local.todayPomoDate -> maxOf(local.todayPomos, remoteState.todayPomos) to local.todayPomoDate
@@ -1332,8 +1461,10 @@ class WorkbenchRepository(private val ctx: Context) {
             todayPomos = mergedPomos.first,
             todayPomoDate = mergedPomos.second,
             ucloud = local.ucloud.copy(
-                done = local.ucloud.done + remoteUcDone,
-                ignored = local.ucloud.ignored + remoteUcIgnored
+                done = mergedUcDone,
+                doneUpdatedAt = mergedUcDoneTs,
+                ignored = mergedUcIgnored,
+                ignoredUpdatedAt = mergedUcIgnoredTs
             ),
             settings = local.settings.copy(customTags = mergedTags)
         )

@@ -254,7 +254,9 @@ data class UcloudConfig(
     val trace: List<String> = emptyList(),
     val items: List<UcloudTodoItem> = emptyList(),
     val done: Set<String> = emptySet(),
-    val ignored: Set<String> = emptySet()
+    val ignored: Set<String> = emptySet(),
+    val ignoredUpdatedAt: Map<String, Long> = emptyMap(),
+    val doneUpdatedAt: Map<String, Long> = emptyMap()
 )
 
 @Immutable
