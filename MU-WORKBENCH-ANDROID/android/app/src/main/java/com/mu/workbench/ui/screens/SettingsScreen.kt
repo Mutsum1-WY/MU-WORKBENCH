@@ -443,6 +443,9 @@ fun SettingsScreen(
                         OutlinedButton(onClick = { vm.updateHolidaysOnline() }, modifier = Modifier.fillMaxWidth()) {
                             Text("联网更新节假日数据（去年/今年/明年）")
                         }
+                        OutlinedButton(onClick = { vm.openIcsExportSheet() }, modifier = Modifier.fillMaxWidth()) {
+                            Text("导出日历 (.ics)（含课表 / 待办 / 考试 / 云邮）")
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {
                                 val res = JSONObject(vm.exportBackup())

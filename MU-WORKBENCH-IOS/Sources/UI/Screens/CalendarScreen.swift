@@ -3,6 +3,7 @@ import SwiftUI
 struct CalendarScreen: View {
     @ObservedObject var vm: WorkbenchViewModel
     @Environment(\.muColors) private var mu
+    @State private var showIcsExport: Bool = false
 
     private let weekdayHeaders = ["一", "二", "三", "四", "五", "六", "日"]
 
@@ -113,6 +114,32 @@ struct CalendarScreen: View {
                     }
                 }
 
+                MuCard {
+                    HStack(spacing: 10) {
+                        Image(systemName: "calendar.badge.plus")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundColor(mu.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("导出标准日历 (.ics)")
+                                .font(.system(size: 13.5, weight: .bold))
+                                .foregroundColor(mu.ink)
+                            Text("含课表、待办、考试、云邮与项目截止")
+                                .font(.system(size: 11))
+                                .foregroundColor(mu.ink2)
+                        }
+                        Spacer()
+                        MuTactileButton(action: { showIcsExport = true }) {
+                            Text("导出")
+                                .font(.system(size: 12, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(mu.accent)
+                                .clipShape(Capsule())
+                        }
+                    }
+                }
+
                 if !selClasses.isEmpty {
                     MuSectionHeader(title: "当日课程", badge: "\(selClasses.count) 节")
                     ForEach(selClasses) { c in
@@ -166,6 +193,9 @@ struct CalendarScreen: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+        }
+        .sheet(isPresented: $showIcsExport) {
+            IcsExportSheet(vm: vm)
         }
     }
 

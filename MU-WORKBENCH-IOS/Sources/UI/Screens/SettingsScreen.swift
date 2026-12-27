@@ -11,6 +11,7 @@ struct SettingsScreen: View {
     @State private var jwPwd: String = ""
     @State private var importText: String = ""
     @State private var showImportAlert: Bool = false
+    @State private var showIcsExport: Bool = false
 
     var body: some View {
         NavigationStack {
@@ -130,6 +131,11 @@ struct SettingsScreen: View {
                 }
 
                 Section("数据备份与恢复") {
+                    Button {
+                        showIcsExport = true
+                    } label: {
+                        Label("导出日历 (.ics)（含课表与待办）", systemImage: "calendar.badge.plus")
+                    }
                     ShareLink(item: WorkbenchRepository.shared.exportJson(vm.state)) {
                         Label("导出 JSON 备份", systemImage: "square.and.arrow.up")
                     }
@@ -173,6 +179,9 @@ struct SettingsScreen: View {
                 ucPwd = vm.state.ucloud.pwd
                 jwUser = vm.state.timetable.user
                 jwPwd = vm.state.timetable.pwd
+            }
+            .sheet(isPresented: $showIcsExport) {
+                IcsExportSheet(vm: vm)
             }
             .alert("恢复 JSON 备份", isPresented: $showImportAlert) {
                 TextField("粘贴备份 JSON", text: $importText)

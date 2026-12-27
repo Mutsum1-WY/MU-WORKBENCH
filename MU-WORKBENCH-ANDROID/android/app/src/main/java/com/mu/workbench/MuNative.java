@@ -79,16 +79,22 @@ public class MuNative {
     }
 
     public String saveTextFile(String name, String content) {
+        return saveTextFile(name, content, "application/json");
+    }
+
+    public String saveTextFile(String name, String content, String mimeType) {
         JSONObject o = new JSONObject();
         try {
             if (content == null) throw new Exception("没有内容可写");
             String fileName = safeName(name);
+            String mime = (mimeType == null || mimeType.trim().isEmpty()) ? "text/plain" : mimeType.trim();
             String display;
+            String uriStr;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentResolver cr = ctx.getContentResolver();
                 ContentValues cv = new ContentValues();
                 cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
-                cv.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                cv.put(MediaStore.Downloads.MIME_TYPE, mime);
                 cv.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + FOLDER);
                 cv.put(MediaStore.Downloads.IS_PENDING, 1);
                 Uri target = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
@@ -110,6 +116,7 @@ public class MuNative {
                     throw e;
                 }
                 display = "下载/" + FOLDER + "/" + fileName;
+                uriStr = target.toString();
             } else {
                 File dir = new File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), FOLDER);
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("建不了下载目录");
@@ -119,10 +126,12 @@ public class MuNative {
                 }
                 fileName = f.getName();
                 display = f.getAbsolutePath();
+                uriStr = FileProvider.getUriForFile(ctx, ctx.getPackageName() + ".fileprovider", f).toString();
             }
             o.put("ok", true);
             o.put("name", fileName);
             o.put("display", display);
+            o.put("uri", uriStr);
         } catch (Throwable e) {
             try {
                 o.put("ok", false);

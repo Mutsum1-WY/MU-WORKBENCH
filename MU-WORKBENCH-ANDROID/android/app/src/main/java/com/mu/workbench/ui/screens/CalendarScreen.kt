@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.*
@@ -282,6 +283,44 @@ fun CalendarScreen(vm: WorkbenchViewModel) {
                     color = mu.ink3,
                     fontWeight = FontWeight.Medium
                 )
+            }
+        }
+
+        // 导出标准日历 (.ics) 入口卡片
+        item(key = "cal_ics_export") {
+            MuCard(padding = 10.dp, onClick = { vm.openIcsExportSheet() }) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CalendarMonth,
+                        contentDescription = null,
+                        tint = mu.accentInk,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "导出标准日历 (.ics)",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = mu.ink
+                        )
+                        Text(
+                            text = "一键导出课表、待办、考试、云邮与项目截止，直接导入系统日历",
+                            fontSize = 11.sp,
+                            color = mu.ink3,
+                            lineHeight = 15.sp
+                        )
+                    }
+                    Button(
+                        onClick = { vm.openIcsExportSheet() },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text("导出", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 

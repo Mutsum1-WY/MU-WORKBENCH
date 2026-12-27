@@ -57,6 +57,7 @@ import com.mu.workbench.data.ThemeStyle
 import com.mu.workbench.domain.AppUpdater
 import com.mu.workbench.domain.ScheduleEngine
 import com.mu.workbench.domain.TodoEngine
+import com.mu.workbench.ui.components.IcsExportSheet
 import com.mu.workbench.ui.components.MuPageBackground
 import com.mu.workbench.ui.components.MuTabTransition
 import com.mu.workbench.ui.components.ProjectEditorSheet
@@ -110,6 +111,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
     val showProjectEditor by vm.showProjectEditor.collectAsState()
     val editingProject by vm.editingProject.collectAsState()
     val showWidgetPinSheet by vm.showWidgetPinSheet.collectAsState()
+    val showIcsExportSheet by vm.showIcsExportSheet.collectAsState()
     val confirmDialog by vm.confirmDialog.collectAsState()
     val showWelcomeDialog by vm.showWelcomeDialog.collectAsState()
     val updateState by vm.updateState.collectAsState()
@@ -162,7 +164,7 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
         }
     }
 
-    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || showWidgetPinSheet || confirmDialog != null || showWelcomeDialog || updateState.showDialog || tab != MainTab.TODAY
+    val hasOverlay = showSettings || showScan || readerArticle != null || showTodoEditor || showProjectEditor || showWidgetPinSheet || showIcsExportSheet || confirmDialog != null || showWelcomeDialog || updateState.showDialog || tab != MainTab.TODAY
     BackHandler(enabled = hasOverlay) {
         vm.handleBack()
     }
@@ -382,6 +384,14 @@ private fun WorkbenchShell(vm: WorkbenchViewModel) {
             WidgetPinSheet(
                 onDismiss = { vm.closeWidgetPinSheet() },
                 onToast = { vm.toast(it) }
+            )
+        }
+
+        // 导出标准日历 (.ics) 弹窗
+        if (showIcsExportSheet) {
+            IcsExportSheet(
+                vm = vm,
+                onDismiss = { vm.closeIcsExportSheet() }
             )
         }
 

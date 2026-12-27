@@ -25,6 +25,7 @@ import com.mu.workbench.domain.AppMetrics
 import com.mu.workbench.domain.AppUpdater
 import com.mu.workbench.domain.ByrDocsClient
 import com.mu.workbench.domain.CloudSyncClient
+import com.mu.workbench.domain.IcsExporter
 import com.mu.workbench.domain.JwglClient
 import com.mu.workbench.domain.NativeClients
 import com.mu.workbench.domain.ScheduleEngine
@@ -241,6 +242,9 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _showWidgetPinSheet = MutableStateFlow(false)
     val showWidgetPinSheet: StateFlow<Boolean> = _showWidgetPinSheet.asStateFlow()
+
+    private val _showIcsExportSheet = MutableStateFlow(false)
+    val showIcsExportSheet: StateFlow<Boolean> = _showIcsExportSheet.asStateFlow()
 
     private val _confirmDialog = MutableStateFlow<ConfirmDialogState?>(null)
     val confirmDialog: StateFlow<ConfirmDialogState?> = _confirmDialog.asStateFlow()
@@ -507,6 +511,8 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
     fun closeSettings() { _showSettings.value = false }
     fun openWidgetPinSheet() { _showWidgetPinSheet.value = true }
     fun closeWidgetPinSheet() { _showWidgetPinSheet.value = false }
+    fun openIcsExportSheet() { _showIcsExportSheet.value = true }
+    fun closeIcsExportSheet() { _showIcsExportSheet.value = false }
     fun openScanOverlay() { _scanStatus.value = null; _showScanOverlay.value = true }
     fun closeScanOverlay() { _showScanOverlay.value = false }
 
@@ -519,6 +525,7 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         if (_weijian.value.detailItem != null) { closeWeijianDetail(); return true }
         if (_weijian.value.randomItem != null) { dismissWeijianRandom(); return true }
         if (_showWidgetPinSheet.value) { _showWidgetPinSheet.value = false; return true }
+        if (_showIcsExportSheet.value) { _showIcsExportSheet.value = false; return true }
         if (_showTodoEditor.value) { _showTodoEditor.value = false; return true }
         if (_showProjectEditor.value) { _showProjectEditor.value = false; return true }
         if (_showScanOverlay.value) { _showScanOverlay.value = false; return true }
@@ -1798,6 +1805,98 @@ class WorkbenchViewModel(app: Application) : AndroidViewModel(app) {
         val json = repo.exportJson(_state.value)
         val name = "MU-WORKBENCH-备份-${TodoEngine.todayKey()}.json"
         return muNative.saveTextFile(name, json)
+    }
+
+    fun previewIcsStats(options: IcsExporter.Options): IcsExporter.ExportStats =
+        IcsExporter.previewStats(
+            state = _state.value,
+            timetable = activeTimetable(),
+            builtinHolidays = builtinHolidays,
+            options = options,
+            today = _nowDate.value
+        )
+
+    fun exportIcsToDownloads(options: IcsExporter.Options) {
+        val today = _nowDate.value
+        val res = IcsExporter.generate(
+            state = _state.value,
+            timetable = activeTimetable(),
+            builtinHolidays = builtinHolidays,
+            options = options,
+            today = today
+        )
+        if (res.stats.total == 0) {
+            toast("当前所选分类没有可导出的日程")
+            return
+        }
+        val fileName = IcsExporter.suggestedFileName(today)
+        val raw = muNative.saveTextFile(fileName, res.icsContent, "text/calendar")
+        val obj = try { org.json.JSONObject(raw) } catch (_: Throwable) { null }
+        if (obj?.optBoolean("ok") == true) {
+            toast("已导出 ${res.stats.total} 条日程到 ${obj.optString("display")}")
+        } else {
+            toast("导出失败：${obj?.optString("msg") ?: "未知错误"}")
+        }
+    }
+
+    fun shareOrOpenIcs(options: IcsExporter.Options, openInCalendar: Boolean) {
+        val today = _nowDate.value
+        val res = IcsExporter.generate(
+            state = _state.value,
+            timetable = activeTimetable(),
+            builtinHolidays = builtinHolidays,
+            options = options,
+            today = today
+        )
+        if (res.stats.total == 0) {
+            toast("当前所选分类没有可导出的日程")
+            return
+        }
+        try {
+            val dir = File(ctx.cacheDir, "exports").apply { mkdirs() }
+            val file = File(dir, IcsExporter.suggestedFileName(today))
+            file.writeText(res.icsContent, Charsets.UTF_8)
+            val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+            if (openInCalendar) {
+                val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "text/calendar")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                try {
+                    val chooser = Intent.createChooser(viewIntent, "导入到系统日历").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    ctx.startActivity(chooser)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/calendar"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, file.name)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    ctx.startActivity(
+                        Intent.createChooser(sendIntent, "分享日历 (.ics)").apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                    )
+                }
+            } else {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/calendar"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, file.name)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                ctx.startActivity(
+                    Intent.createChooser(sendIntent, "分享日历 (.ics)").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+            toast("已生成 ${res.stats.total} 条日程，请选择日历或分享目标")
+        } catch (e: Throwable) {
+            toast("导出日历失败：${e.message ?: "未知错误"}")
+        }
     }
 
     fun importBackup(raw: String) {
